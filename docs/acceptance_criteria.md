@@ -2,7 +2,7 @@
 
 ## 1. Database: 6 tables
 
-See `ERD_6_tables.png` (source: `ERD_6_tables.mmd`). Tables of the main process:
+See `diagrams/ERD_6_tables.png` (source: `diagrams/ERD_6_tables.mmd`). Tables of the main process:
 `Customer`, `Employee`, `Product`, `Purchase`, `Purchase_Item`, **`Points_Log`** (new in the ERD: one row for every change of a balance).
 `Points_Log` links to `Customer` (many rows per customer) and optionally to `Purchase` (`purchase_id` is empty for `opening` and `correction` rows).
 
@@ -37,4 +37,4 @@ Test names: `A-nn` = `test_app.py`, `S-nn` = `test_security.py`, `R-nn` = `test_
 | AC-7 | Points follow the rule: earn 3 % of the money paid (1 point = 1 cent), spend at most 30 % of a bill (541 points on $18.00 is refused, 540 is accepted), earn at most 5,000 points per purchase. | A-21, A-24, R-01, R-02, R-03, R-06 | Buy with 100 points ($18.00 gives 51 points), then try 541 points. |
 | AC-8 | For every customer, the balance equals the sum of that customer's Points_Log rows, and the history shows each earn (+) and spend (-). | A-25, R-07 | Run `check.sql` CHECK 2 (0 rows); open the points history on the screen. |
 
-Run all of it: `python test_app.py`, `python test_security.py`, `python test_points_rule.py`.
+Run all of it: `python tests/test_app.py`, `python tests/test_security.py`, `python tests/test_points_rule.py`.

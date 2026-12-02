@@ -1,0 +1,20 @@
+flowchart LR
+    Client([Client])
+    Employee([Employee / Cashier])
+    Manager([Manager])
+    subgraph CRM["CRM for Small Business"]
+        UC1(Sign up with SMS code)
+        UC2(Log in)
+        UC3(View points balance and history)
+        UC4(Find customer by phone / name)
+        UC5(Register new customer)
+        UC6(Record purchase with points)
+        UC7(Search products)
+        UC8(View reports)
+        UC9(Manage staff users)
+        UC10(Merge duplicate customers)
+        UC11(Back up / restore database)
+    end
+    Client --- UC1 & UC2 & UC3
+    Employee --- UC2 & UC4 & UC5 & UC6 & UC7
+    Manager --- UC2 & UC4 & UC6 & UC8 & UC9 & UC10 & UC11

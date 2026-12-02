@@ -1,0 +1,6 @@
+flowchart LR
+    B["Browser<br/>index.html + style.css<br/>JavaScript, EN / RU / KK"] -- "HTTP + JSON (REST API, session cookie)" --> S["Python server<br/>src/app.py<br/>http.server, security, business rules"]
+    S -- "SQL (sqlite3)" --> D[("SQLite<br/>crm.db<br/>6+ tables")]
+    S -. "HTTPS (optional)" .-> SMS["SMS provider<br/>Mobizon / Twilio / SMSC"]
+    SEED["seed/schema.sql + data.sql"] -- "first start" --> D
+    BK["src/backup_db.py"] -- "backup / restore" --> D

@@ -1,6 +1,6 @@
 # Loyalty points rule (one page)
 
-**Project:** CRM for Small Business  **Owner:** Aknur  **Status:** proposed, to be confirmed by the team (see the box at the end)
+**Project:** CRM for Small Business  **Owner:** Aknur  **Status:** proposed, confirmed by the team (see the box at the end)
 
 ## 1. The rule in four numbers
 
@@ -46,8 +46,8 @@ Cutting down (never rounding up) means the shop never gives more than the rule s
 
 | Name | Role | Agrees (yes / change needed) | Date |
 |---|---|---|---|
-| Almas | | | |
-| Nurislam | | | |
-| Inkar | | | |
-| Akbota | | | |
-| Aknur | | | |
+| Almas | Application & Development | yes | 02.12.2006 |
+| Nurislam | Architecture & Security | yes | 02.12.2006 |
+| Inkar | Systems Analysis & Requirements | yes | 02.12.2006 |
+| Akbota | Testing, Analytics & Integration | yes | 02.12.2006 |
+| Aknur | Systems Analysis & Requirements | yes | 02.12.2006 |
