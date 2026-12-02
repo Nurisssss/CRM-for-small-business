@@ -13,6 +13,7 @@ import urllib.error, urllib.request
 from urllib.parse import urlparse, parse_qs, urlencode
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+SEED_DIR = os.path.join(BASE, "..", "seed")
 DB_PATH = os.environ.get("CRM_DB", os.path.join(BASE, "crm.db"))
 PHONE_RE = re.compile(r"^\+7 \d{3} \d{3} \d{2} \d{2}$")   # Kazakhstan format: +7 XXX XXX XX XX
 MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -32,7 +33,7 @@ SEC_LOCK = threading.Lock()              # the server handles requests in thread
 SMS_TTL_SECONDS = 5 * 60                 # verification code is valid for 5 minutes
 SMS_RESEND_SECONDS = 30                  # minimum pause between resending codes to the same phone
 SMS_MAX_ATTEMPTS = 5                     # max wrong code entries before code invalidation
-SMS_PROVIDER = os.environ.get("CRM_SMS_PROVIDER", "mobizon").strip().lower()  # 'mobizon' | 'console' | 'twilio' | 'smsc'
+SMS_PROVIDER = os.environ.get("CRM_SMS_PROVIDER", "console").strip().lower()  # 'mobizon' | 'console' | 'twilio' | 'smsc'
 MOBIZON_DOMAIN = os.environ.get("MOBIZON_DOMAIN", "api.mobizon.kz").strip()
 MOBIZON_API_KEY = os.environ.get("MOBIZON_API_KEY", "").strip()
 MOBIZON_SENDER = os.environ.get("MOBIZON_SENDER", "").strip()
@@ -138,8 +139,8 @@ def ensure_purchase_discount():
 def init_db():
     if not os.path.exists(DB_PATH):
         db = connect()
-        with open(os.path.join(BASE, "schema.sql")) as f: db.executescript(f.read())
-        with open(os.path.join(BASE, "data.sql")) as f: db.executescript(f.read())
+        with open(os.path.join(SEED_DIR, "schema.sql")) as f: db.executescript(f.read())
+        with open(os.path.join(SEED_DIR, "data.sql")) as f: db.executescript(f.read())
         # demo accounts (change these passwords before any real use)
         if db.execute("UPDATE Employee SET password_hash=? WHERE username='aruzhan'", (hash_pw("cashier123"),)).rowcount == 0:
             db.execute("INSERT INTO Employee (full_name, role, username, password_hash) VALUES ('Aruzhan K.', 'Employee', 'aruzhan', ?)",
@@ -307,7 +308,7 @@ def create_customer(user, data):
 # ---------- client accounts: sign up, log in, own page (Week 13) ----------
 def _dispatch_sms(phone, text):
     """Sends an SMS via configured provider:
-    - 'mobizon' (default): uses MOBIZON_DOMAIN and MOBIZON_API_KEY
+    - 'mobizon': uses MOBIZON_DOMAIN and MOBIZON_API_KEY
     - 'twilio': uses TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM
     - 'smsc': uses SMSC_LOGIN, SMSC_PASSWORD, SMSC_SENDER (popular in KZ/CIS)
     - 'console': prints to server terminal and stores in SMS_LOG for local demo/testing."""
@@ -538,9 +539,29 @@ def client_change_password(user, data):
         db.close()
 
 
-def list_products():
+def list_products(search=None):
+    """All products, or only those whose name or category contains `search` (case-insensitive)."""
     db = connect()
-    rows = [dict(r) for r in db.execute("SELECT product_id, product_name, price, stock_qty FROM Product ORDER BY product_id")]
+    search = (search or "").strip()[:50]
+    if search:
+        like = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        cur = db.execute("SELECT product_id, product_name, price, stock_qty FROM Product "
+                         "WHERE product_name LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\' ORDER BY product_id", (like, like))
+    else:
+        cur = db.execute("SELECT product_id, product_name, price, stock_qty FROM Product ORDER BY product_id")
+    rows = [dict(r) for r in cur]
+    db.close(); return rows
+
+def search_customers(user, text):
+    """Staff search by part of the name or phone (min 2 characters). Never returns e-mail or password hash."""
+    text = (text or "").strip()[:50]
+    if len(text) < 2:
+        raise ApiError(400, "Type at least 2 characters")
+    like = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    db = connect()
+    rows = [dict(r) for r in db.execute(
+        "SELECT customer_id, full_name, phone, loyalty_points FROM Customer "
+        "WHERE full_name LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' ORDER BY full_name LIMIT 20", (like, like))]
     db.close(); return rows
 
 def calculate_discount(total, loyalty_points):
@@ -1003,7 +1024,8 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET" and u.path == "/api/users": return self._send(200, list_users(user))
             if method == "GET" and u.path == "/api/customer": return self._send(200, find_customer(user, q.get("phone")))
             if method == "POST" and u.path in ("/api/customer", "/api/customer/register"): return self._send(201, create_customer(user, self._body()))
-            if method == "GET" and u.path == "/api/products": return self._send(200, list_products())
+            if method == "GET" and u.path == "/api/products": return self._send(200, list_products(q.get("q")))
+            if method == "GET" and u.path == "/api/customers/search": return self._send(200, search_customers(user, q.get("q")))
             if method == "GET" and u.path == "/api/rules": return self._send(200, points_rules())
             if method == "GET" and u.path == "/api/points-log": return self._send(200, points_history(q.get("customer_id")))
             if method == "POST" and u.path == "/api/purchase": return self._send(201, record_purchase(user, self._body()))

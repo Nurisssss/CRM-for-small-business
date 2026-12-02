@@ -1,5 +1,7 @@
 """Tests for client accounts (Almas, Week 14): SMS verification on sign up, password check, login, the three roles.
 Run:  python test_client.py     (the clock is moved by the test, nobody waits 15 minutes)"""
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import json, os, tempfile, threading, time, unittest, urllib.request, urllib.error
 import app
 

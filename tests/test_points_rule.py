@@ -3,6 +3,8 @@ Run:  python test_points_rule.py      (7 tests; every test uses a NEW temporary 
 
 Rule: earn 3 % of the money paid (1 point = $0.01), spend at most 30 % of a bill, one purchase earns at most 5,000 points.
 Example product used below: Coffee beans, $18.00 (product 1)."""
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import json, os, tempfile, threading, unittest, urllib.request, urllib.error
 import app
 

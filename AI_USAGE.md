@@ -1,0 +1,24 @@
+# AI usage
+
+Tool used: **Claude (Anthropic)**. We keep this file honest and update it when we use AI again. Every team member must be able to explain the code they submit.
+
+| Area | What the AI did | What we checked or changed |
+|---|---|---|
+| First prototype (`src/app.py`, `src/index.html`, 15 tests) | Generated the first version from our Task 9 database design | We read the code, ran the tests, changed the demo data, and fixed the wrong file paths and style problems. |
+| Points rule and 6-step transaction | Helped to write the rule and the tests (`tests/test_points_rule.py`) | We checked the numbers by hand (e.g. 541 points on $18.00 is refused, 540 is accepted) and by SQL (`seed/check.sql`). |
+| Security (login lock, session timeout, shop code, password change) | Suggested the approach and test ideas | We ran `tests/test_security*.py`, changed limits (5 attempts, 15 min, 30 min) and removed the real keys from the code (they are read from environment variables). |
+| SMS verification | Suggested providers and code structure | We tested with the `console` provider only. Real providers (Mobizon/Twilio/SMSC) were NOT tested by us. |
+| Merge duplicates and backup/restore | Helped with SQL and test cases | We tested on temporary databases (`tests/test_merge.py`, `tests/test_backup.py`). |
+| End-term improvements: folder structure, product/customer search, multi-language (EN/RU/KK), merge screen, docs | Wrote the code and documents with our request | We ran all tests and the browser screen ourselves. **Kazakh and Russian texts must be proofread by a native speaker of our team.** Competitor facts must be checked on the websites. |
+
+## What AI did NOT do
+- It did not choose our project topic or our database design.
+- It did not have our passwords or API keys. No secret is stored in this repository.
+
+## Per-person notes
+Each member writes 1-2 lines here about their own AI use (tool, task, what they verified):
+- Nurislam: *(write here)*
+- Almas: *(write here)*
+- Aknur: *(write here)*
+- Akbota: *(write here)*
+- Inkar: *(write here)*

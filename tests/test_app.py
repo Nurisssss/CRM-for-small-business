@@ -1,5 +1,7 @@
 """Automated tests for the CRM prototype.
 Each line shows ok or FAIL, so the result can be pasted into the team's test table."""
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import json, os, tempfile, threading, unittest, urllib.request, urllib.error
 import app
 from decimal import Decimal

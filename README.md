@@ -1,50 +1,73 @@
-# CRM for Small Business - prototype (Week 10)
+# CRM for Small Business
 
-Main process: an employee logs in, finds a loyalty customer by phone, adds products, gets the (simulated) card terminal
-result, and the purchase is saved in ONE transaction (stock and loyalty points updated, or everything rolled back).
-Managers can also open two reports. Only the Python standard library is used: nothing to install except Python 3.9+.
+**Lecture:** `Thursday, 8:00-11:00`  |  **Group:** `#8`  |  **Team number:** `#8`  |  **Project name:** CRM for Small Business
 
-## Run it
-1. Put all files in one folder and open a terminal in it.
-2. `python app.py`   (on some computers: `python3 app.py`)
-3. Open http://localhost:8000 in the browser. The database file `crm.db` is created automatically on first run.
-   To reset the demo data, stop the program and delete `crm.db`.
-
-Demo logins (change them before any real use):
-- Employee: `aruzhan` / `cashier123`
-- Manager:  `daniyar` / `manager123`
-Shop code needed to register a new employee: `SHOP-2026` (set your own with `CRM_SHOP_CODE=yourcode python app.py`).
-Demo customer phones: `+7 700 000 01 01` ... `+7 700 000 01 04` (fictional)
-
-## Test it
-`python test_app.py` runs the main tests (successful and unsuccessful cases). Each line shows ok or FAIL.
-`python test_security.py` runs 4 security tests (login lock after 5 wrong attempts, 30-minute session expiry, shop code for registration).
-`python test_points_rule.py` runs 7 tests of the points rule (3 % earn, 30 % spend limit, 5,000 cap, rollback, ledger).
-
-## Backup and restore (Inkar)
-`python backup_db.py backup` copies `crm.db` to `backups/crm_YYYY-MM-DD_HH-MM-SS.db` (safe while the program is running).
-`python backup_db.py list` shows the backups. `python backup_db.py restore` brings back the newest backup
-(`restore FILE` for a chosen one; it asks you to type YES, or add `--yes`). Before every restore the current data is saved as
-`backups/crm_before_restore_<date>.db`, so a restore can itself be undone. Stop and start `python app.py` after a restore.
-Demo: register a customer, run `backup`, then `python backup_db.py delete-customer "+7 777 123 45 67"`, then `restore`: the customer is back.
-`python test_backup.py` runs 6 tests on a temporary database (never on your real `crm.db`).
-
-## Files
-| File | What it is | Main owner for explaining it |
+## Team
+| Student ID | GitHub username | My contribution |
 |---|---|---|
-| schema.sql | tables, keys and rules (Task 9 design) | Inkar |
-| data.sql | fictional sample data | Inkar |
-| index.html | the screen the user sees | Almas |
-| app.py - login, roles, passwords, transaction | security and the "record a purchase" transaction | Nurislam |
-| backup_db.py, test_backup.py | backup, restore, and their 6 tests | Inkar |
-| test_app.py | 15 automated tests | Akbota |
-| docs/ERD_6_tables.png, docs/points_rule.md, docs/acceptance_criteria.md, test_points_rule.py | 6-table ERD, points rule, 6-step transaction, 8 acceptance criteria linked to tests | Aknur |
+| `24B032039` | `Nurisssss` | Main app and security (`src/app.py`): login, roles, passwords, purchase transaction, session rules, IP lock |
+| `24B031769 ` | `ialmasss` | Staff registration, client registration with SMS verification, UI (`src/index.html`) |
+| `24B031978 ` | `aknuraru` | Database schema and demo data (`seed/`), points rule, acceptance criteria (`docs/`) |
+| `24B031585 ` | `abduova` | Automated tests (`tests/test_app.py`) |
+| `24B031695 ` | `inkarkbtu` | Merge duplicate customers, backup/restore, their tests |
 
-## What is NOT built yet (honest list)
-- Customer notes (next team milestone)
-- Merging duplicate customers (SQL script only, no screen); the points rule (3 %, 1 point = 1 cent, 30 % limit, 5,000 cap) is in `docs/points_rule.md` and must be confirmed by the team
-- HTTPS; running on another computer (deployment guide)
+## What the system does
+A small shop's cashier logs in, finds a loyalty customer by phone or name, adds products (with search), optionally pays up to 30 % of the bill with bonus points,
+and the purchase is saved in ONE transaction (stock and points updated, or everything rolled back; the customer earns 3 % back in points).
+Managers also see reports, manage users and merge duplicate customers. Clients sign up with an SMS code and see their points and history.
+The interface works in **English, Russian and Kazakh are in progress**. Only the Python standard library is used.
 
-## AI use (the team must keep this paragraph true)
-The first version of the prototype code and the 15 tests was created with the help of an AI assistant (Claude) from our Task 9
-database design. The team must be able to explain every part, run the tests themselves, and list what each person changed.
+## How to run
+Requirements: Python 3.9+ (nothing to install).
+```bash
+git clone https://github.com/Nurisssss/CRM-for-small-business.git
+cd CRM-for-small-business
+python src/app.py          # on some computers: python3 src/app.py
+```
+Open http://localhost:8000. The database `crm.db` is created from `seed/schema.sql` and `seed/data.sql` on the first start (delete `crm.db` to reset the demo data).
+
+Optional settings: copy `.env.example` and set the variables in your terminal (shop code, SMS provider). By default SMS codes are **printed in the server terminal** (`console` provider), so no API key is needed.
+
+**Demo accounts (fictional, for local demo only):**
+- Employee: `aruzhan` / `cashier123`
+- Manager: `daniyar` / `manager123`
+- Shop code for new staff registration: `SHOP-2026`
+- Demo customer phones: `+7 700 000 01 01` ... `+7 700 000 01 04`
+
+## Tests
+```bash
+python tests/test_app.py
+python tests/test_search.py
+python tests/test_security.py
+python tests/test_security_week13.py
+python tests/test_points_rule.py
+python tests/test_client.py
+python tests/test_merge.py
+python tests/test_backup.py
+```
+
+## Status of the 4 demo components
+| Component | Status | Where |
+|---|---|---|
+| 5+ functions | Works | Login/roles, customer registration, purchase transaction, points rule, reports, SMS client sign-up, merge, backup: `src/app.py` |
+| Multi-language | Works (EN / RU / KK, switcher in header) | `src/index.html` (`TR` dictionary). Server error messages are still English. |
+| Search | Works | Products (`/api/products?q=`), customers by name or phone (`/api/customers/search?q=`), customer by phone (`/api/customer`) |
+| Admin panel | Works (manager only) | Reports, users, merge duplicate customers in the web page; backup/restore by command line (`src/backup_db.py`) |
+
+## Repository map
+| Folder | Content |
+|---|---|
+| `src/` | Code: `app.py` (server), `index.html`, `style.css`, `backup_db.py`, `show_db.py` |
+| `tests/` | 8 automated test files |
+| `seed/` | `schema.sql`, `data.sql` (demo data), `check.sql`, `merge_customers.sql`|
+| `docs/` | `aim_objectives.md`, `competitors_swot.md`, `acceptance_criteria.md`, `points_rule.md`, `diagrams/` (use-case, ER, architecture: `.mmd` source + `.png`) |
+| `evidence/` | Saved test output |
+| `AI_USAGE.md` | Which AI tools we used, what for, and what we checked |
+
+## Backup and restore
+`python src/backup_db.py backup` | `list` | `restore` (asks for YES). Backups go to `backups/` (not in Git).
+
+## Known problems / next steps
+- No HTTPS (needs a reverse proxy for real use); card terminal is simulated.
+- Real SMS providers are not tested by the team.
+- Server error messages are English only.

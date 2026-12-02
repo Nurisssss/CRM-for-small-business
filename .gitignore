@@ -1,5 +1,7 @@
 __pycache__/
-
+*.pyc
 backups/
-
 crm.db
+*.db
+.env
+src/db_view.html

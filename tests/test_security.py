@@ -1,5 +1,7 @@
 """Security tests: IP-based login lock, session expiry, shop code for registration.
 Run: python test_security.py (the fake clock avoids waiting for lock/session expiry)."""
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import json, os, tempfile, threading, unittest, urllib.request, urllib.error
 import app
 

@@ -2,9 +2,11 @@
 Run:  python test_merge.py           (to save the output:  python test_merge.py > merge_results.txt 2>&1)
 Every test builds a NEW temporary database from schema.sql + data.sql, so crm.db is never touched.
 First it prints the demo (customer 4 and duplicate 5 BEFORE and AFTER the merge), then the 8 tests."""
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import os, re, sqlite3, tempfile, unittest
 
-BASE = os.path.dirname(os.path.abspath(__file__))
+BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "seed")
 def read(name):
     with open(os.path.join(BASE, name), encoding="utf-8") as f: return f.read()
 

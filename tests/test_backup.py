@@ -1,4 +1,6 @@
 """Backup/restore tests (Inkar).  Run:  python test_backup.py   (uses a temporary database, never your real crm.db)"""
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import os, sqlite3, tempfile, unittest
 import backup_db
 

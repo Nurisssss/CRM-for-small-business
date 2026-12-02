@@ -1,5 +1,7 @@
 """Security tests (Nurislam, Week 13): other sessions are closed after a password change, wrong shop codes are limited.
 Run:  python test_security_week13.py        (9 tests; every test uses its own NEW temporary database; the clock is fake)"""
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import json, os, tempfile, threading, time, unittest, urllib.request, urllib.error
 import app
 

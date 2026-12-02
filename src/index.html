@@ -6,6 +6,9 @@
 <header>
   <h1>CRM for Small Business</h1>
   <small>Loyalty program &amp; point-of-sale system</small>
+  <select id="lang" onchange="setLang(this.value)" aria-label="Language" style="float:right;width:auto">
+    <option value="en">English</option><option value="ru">Русский</option><option value="kk">Қазақша</option>
+  </select>
 </header>
 
 <div id="authSwitch" class="portal-switch">
@@ -140,6 +143,8 @@
   <div class="box"><h2><span class="step">1</span> Find the customer</h2>
     <input id="phone" size="22" placeholder="+7 700 000 01 01"> <button onclick="findCustomer()">Find by phone</button>
     <div id="custMsg"></div>
+    <p style="margin:10px 0 0"><input id="csearch" size="22" placeholder="Search by name or phone"> <button class="secondary" onclick="searchCustomers()">Search</button></p>
+    <div id="cres"></div>
     <div id="hist"></div>
     <p style="margin:12px 0 0"><small>Not found? <a href="#" onclick="toggleNewCust();return false">Register a new customer</a></small></p>
     <div id="ncBox" class="hidden" style="margin-top:8px">
@@ -151,6 +156,7 @@
   </div>
 
   <div class="box"><h2><span class="step">2</span> Add products</h2>
+    <p style="margin:0 0 8px"><input id="psearch" size="22" placeholder="Search products" oninput="loadProducts()"></p>
     <div class="table-wrap"><table><thead><tr><th>Product</th><th>Price ($)</th><th>In stock</th><th>Quantity</th></tr></thead><tbody id="prod"></tbody></table></div>
     <p class="total">Total $<span id="total">0.00</span></p>
     <p style="margin:10px 0 0">Use bonus points <input id="usePts" type="number" min="0" value="0" oninput="recalc()" style="width:110px"> <small id="ptsHint">(find the customer first)</small></p>
@@ -166,6 +172,13 @@
   <div id="mgr" class="box hidden"><h2>Manager reports</h2>
     <input id="month" size="8" value="2026-10"> <button onclick="top3()">Top customers of the month</button>
     <button class="secondary" onclick="check()">Check totals</button><div id="repOut"></div>
+  </div>
+
+  <div id="mrg" class="box hidden"><h2>Manager: merge duplicate customers</h2>
+    <small>Moves purchases, notes and points of the duplicate into the customer you keep, then deletes the duplicate.</small><br>
+    <input id="mgSrc" type="number" min="1" placeholder="Duplicate customer ID" style="width:190px"> <input id="mgTgt" type="number" min="1" placeholder="Keep customer ID" style="width:190px">
+    <button class="danger" onclick="mergeCustomers()">Merge customers</button>
+    <div id="mgMsg"></div>
   </div>
 
   <div id="usr" class="box hidden"><h2>Manager: users</h2>
@@ -198,21 +211,428 @@ async function login(){
 async function start(u){
   if(u.role === "Client") return startClient(u);
   ["loginBox","clLoginBox","clRegBox","authSwitch"].forEach(id=>$(id).classList.add("hidden")); $("app").classList.remove("hidden");
-  $("who").innerHTML = `Logged in as <b>${esc(u.name)}</b> (${esc(u.role)})`;
-  $("mgr").classList.toggle("hidden", u.role !== "Manager"); $("usr").classList.toggle("hidden", u.role !== "Manager");
-  products = await api("/api/products");
+  $("who").innerHTML = `${esc(t("Logged in as"))} <b>${esc(u.name)}</b> (${esc(u.role)})`;
+  $("mgr").classList.toggle("hidden", u.role !== "Manager"); $("usr").classList.toggle("hidden", u.role !== "Manager"); $("mrg").classList.toggle("hidden", u.role !== "Manager");
+  await refreshProducts();
   try { rules = await api("/api/rules"); } catch(e) { rules = null; }   // points rules from the server
   drawProducts();
 }
+
+// ---------- language (EN / RU / KK): every visible English text is looked up in TR; server error messages stay English ----------
+const TR = {
+"CRM for Small Business": {
+"ru": "CRM для малого бизнеса",
+"kk": "Шағын бизнеске арналған CRM"
+},
+"Loyalty program & point-of-sale system": {
+"ru": "Программа лояльности и кассовая система",
+"kk": "Адалдық бағдарламасы және сату жүйесі"
+},
+"Staff portal": {
+"ru": "Портал сотрудника",
+"kk": "Қызметкер порталы"
+},
+"Client log in": {
+"ru": "Вход для клиента",
+"kk": "Клиент кіруі"
+},
+"Client sign up (SMS)": {
+"ru": "Регистрация клиента (SMS)",
+"kk": "Клиент тіркелуі (SMS)"
+},
+"Staff log in": {
+"ru": "Вход для сотрудника",
+"kk": "Қызметкер кіруі"
+},
+"Username": {
+"ru": "Логин",
+"kk": "Пайдаланушы аты"
+},
+"Password": {
+"ru": "Пароль",
+"kk": "Құпиясөз"
+},
+"Log in": {
+"ru": "Войти",
+"kk": "Кіру"
+},
+"No staff account?": {
+"ru": "Нет аккаунта сотрудника?",
+"kk": "Қызметкер аккаунты жоқ па?"
+},
+"Register with shop code": {
+"ru": "Зарегистрироваться по коду магазина",
+"kk": "Дүкен коды арқылы тіркелу"
+},
+"Customer of the shop?": {
+"ru": "Клиент магазина?",
+"kk": "Дүкен клиентісіз бе?"
+},
+"Client log in / sign up": {
+"ru": "Вход / регистрация клиента",
+"kk": "Клиент кіруі / тіркелуі"
+},
+"Check your loyalty points balance, cashback value, and transaction history.": {
+"ru": "Проверьте баланс бонусов, стоимость кэшбэка и историю операций.",
+"kk": "Бонус балансын, кэшбэк құнын және операциялар тарихын тексеріңіз."
+},
+"Phone number": {
+"ru": "Номер телефона",
+"kk": "Телефон нөмірі"
+},
+"Your password": {
+"ru": "Ваш пароль",
+"kk": "Құпиясөзіңіз"
+},
+"Log in to loyalty account": {
+"ru": "Войти в бонусный аккаунт",
+"kk": "Бонус аккаунтына кіру"
+},
+"New client?": {
+"ru": "Новый клиент?",
+"kk": "Жаңа клиент пе?"
+},
+"Sign up with SMS verification": {
+"ru": "Регистрация с SMS-подтверждением",
+"kk": "SMS растауымен тіркелу"
+},
+"· Staff?": {
+"ru": "· Сотрудник?",
+"kk": "· Қызметкер?"
+},
+"Client sign up": {
+"ru": "Регистрация клиента",
+"kk": "Клиент тіркелуі"
+},
+"Create a personal loyalty account. We send a 6-digit SMS code to verify your phone number.": {
+"ru": "Создайте личный бонусный аккаунт. Мы отправим 6-значный SMS-код для проверки номера.",
+"kk": "Жеке бонус аккаунтын құрыңыз. Нөміріңізді растау үшін 6 таңбалы SMS код жібереміз."
+},
+"Full name": {
+"ru": "ФИО",
+"kk": "Аты-жөні"
+},
+"E-mail": {
+"ru": "E-mail",
+"kk": "E-mail"
+},
+"Phone number & SMS verification": {
+"ru": "Номер телефона и SMS-подтверждение",
+"kk": "Телефон нөмірі және SMS растау"
+},
+"Send SMS code": {
+"ru": "Отправить SMS-код",
+"kk": "SMS код жіберу"
+},
+"6-digit SMS code": {
+"ru": "6-значный SMS-код",
+"kk": "6 таңбалы SMS код"
+},
+"8+ chars, letter and digit": {
+"ru": "8+ символов, буква и цифра",
+"kk": "8+ таңба, әріп және сан"
+},
+"Repeat password": {
+"ru": "Повторите пароль",
+"kk": "Құпиясөзді қайталаңыз"
+},
+"Verify SMS & create account": {
+"ru": "Подтвердить SMS и создать аккаунт",
+"kk": "SMS растап, аккаунт құру"
+},
+"Already have an account?": {
+"ru": "Уже есть аккаунт?",
+"kk": "Аккаунтыңыз бар ма?"
+},
+"Create a staff account": {
+"ru": "Создать аккаунт сотрудника",
+"kk": "Қызметкер аккаунтын құру"
+},
+"Username (a-z, 0-9, _)": {
+"ru": "Логин (a-z, 0-9, _)",
+"kk": "Пайдаланушы аты (a-z, 0-9, _)"
+},
+"Password (8+, letter and digit)": {
+"ru": "Пароль (8+, буква и цифра)",
+"kk": "Құпиясөз (8+, әріп және сан)"
+},
+"Shop code (ask your manager)": {
+"ru": "Код магазина (спросите менеджера)",
+"kk": "Дүкен коды (менеджерден сұраңыз)"
+},
+"Create account": {
+"ru": "Создать аккаунт",
+"kk": "Аккаунт құру"
+},
+"New accounts get the Employee role.": {
+"ru": "Новые аккаунты получают роль «Сотрудник».",
+"kk": "Жаңа аккаунттар «Қызметкер» рөлін алады."
+},
+"Back to log in": {
+"ru": "Назад ко входу",
+"kk": "Кіруге оралу"
+},
+"Change password": {
+"ru": "Сменить пароль",
+"kk": "Құпиясөзді өзгерту"
+},
+"Log out": {
+"ru": "Выйти",
+"kk": "Шығу"
+},
+"Change my password": {
+"ru": "Сменить мой пароль",
+"kk": "Құпиясөзімді өзгерту"
+},
+"Current password": {
+"ru": "Текущий пароль",
+"kk": "Ағымдағы құпиясөз"
+},
+"New password": {
+"ru": "Новый пароль",
+"kk": "Жаңа құпиясөз"
+},
+"Repeat new password": {
+"ru": "Повторите новый пароль",
+"kk": "Жаңа құпиясөзді қайталаңыз"
+},
+"Save password": {
+"ru": "Сохранить пароль",
+"kk": "Құпиясөзді сақтау"
+},
+"Points history": {
+"ru": "История баллов",
+"kk": "Балл тарихы"
+},
+"All": {
+"ru": "Все",
+"kk": "Барлығы"
+},
+"Earned (+)": {
+"ru": "Начислено (+)",
+"kk": "Жиналды (+)"
+},
+"Spent (-)": {
+"ru": "Потрачено (-)",
+"kk": "Жұмсалды (-)"
+},
+"Opening": {
+"ru": "Начальный остаток",
+"kk": "Бастапқы қалдық"
+},
+"Find the customer": {
+"ru": "Найти клиента",
+"kk": "Клиентті табу"
+},
+"Find by phone": {
+"ru": "Найти по телефону",
+"kk": "Телефон бойынша іздеу"
+},
+"Search by name or phone": {
+"ru": "Поиск по имени или телефону",
+"kk": "Аты немесе телефон бойынша іздеу"
+},
+"Search": {
+"ru": "Поиск",
+"kk": "Іздеу"
+},
+"Not found?": {
+"ru": "Не найден?",
+"kk": "Табылмады ма?"
+},
+"Register a new customer": {
+"ru": "Зарегистрировать нового клиента",
+"kk": "Жаңа клиентті тіркеу"
+},
+"E-mail (optional)": {
+"ru": "E-mail (необязательно)",
+"kk": "E-mail (міндетті емес)"
+},
+"Create customer": {
+"ru": "Создать клиента",
+"kk": "Клиент құру"
+},
+"Add products": {
+"ru": "Добавить товары",
+"kk": "Тауар қосу"
+},
+"Search products": {
+"ru": "Поиск товаров",
+"kk": "Тауар іздеу"
+},
+"Product": {
+"ru": "Товар",
+"kk": "Тауар"
+},
+"Price ($)": {
+"ru": "Цена ($)",
+"kk": "Бағасы ($)"
+},
+"In stock": {
+"ru": "В наличии",
+"kk": "Қоймада"
+},
+"Quantity": {
+"ru": "Количество",
+"kk": "Саны"
+},
+"Total $": {
+"ru": "Итого $",
+"kk": "Жиыны $"
+},
+"Use bonus points": {
+"ru": "Списать бонусы",
+"kk": "Бонус жұмсау"
+},
+"(find the customer first)": {
+"ru": "(сначала найдите клиента)",
+"kk": "(алдымен клиентті табыңыз)"
+},
+"To pay in money $": {
+"ru": "К оплате деньгами $",
+"kk": "Ақшамен төлеу $"
+},
+"Take payment": {
+"ru": "Принять оплату",
+"kk": "Төлем қабылдау"
+},
+"Card terminal (simulated)": {
+"ru": "Карточный терминал (имитация)",
+"kk": "Карта терминалы (имитация)"
+},
+"Payment approved": {
+"ru": "Оплата одобрена",
+"kk": "Төлем мақұлданды"
+},
+"Payment declined": {
+"ru": "Оплата отклонена",
+"kk": "Төлем қабылданбады"
+},
+"Manager reports": {
+"ru": "Отчёты менеджера",
+"kk": "Менеджер есептері"
+},
+"Top customers of the month": {
+"ru": "Лучшие клиенты месяца",
+"kk": "Айдың үздік клиенттері"
+},
+"Check totals": {
+"ru": "Проверить итоги",
+"kk": "Қорытындыны тексеру"
+},
+"Manager: users": {
+"ru": "Менеджер: пользователи",
+"kk": "Менеджер: пайдаланушылар"
+},
+"Add user": {
+"ru": "Добавить пользователя",
+"kk": "Пайдаланушы қосу"
+},
+"Show all users": {
+"ru": "Показать всех пользователей",
+"kk": "Барлық пайдаланушылар"
+},
+"Manager: merge duplicate customers": {
+"ru": "Менеджер: объединение дублей клиентов",
+"kk": "Менеджер: клиент көшірмелерін біріктіру"
+},
+"Moves purchases, notes and points of the duplicate into the customer you keep, then deletes the duplicate.": {
+"ru": "Переносит покупки, заметки и баллы дубля к основному клиенту, затем удаляет дубль.",
+"kk": "Көшірменің сатып алуларын, жазбаларын және баллдарын негізгі клиентке ауыстырып, көшірмені жояды."
+},
+"Duplicate customer ID": {
+"ru": "ID клиента-дубля",
+"kk": "Көшірме клиент ID"
+},
+"Keep customer ID": {
+"ru": "ID основного клиента",
+"kk": "Негізгі клиент ID"
+},
+"Merge customers": {
+"ru": "Объединить клиентов",
+"kk": "Клиенттерді біріктіру"
+},
+"Logged in as": {
+"ru": "Вы вошли как",
+"kk": "Сіз кірдіңіз:"
+},
+"No products found": {
+"ru": "Товары не найдены",
+"kk": "Тауар табылмады"
+},
+"Find the customer first": {
+"ru": "Сначала найдите клиента",
+"kk": "Алдымен клиентті табыңыз"
+},
+"Add at least one product": {
+"ru": "Добавьте хотя бы один товар",
+"kk": "Кемінде бір тауар қосыңыз"
+},
+"No customers found": {
+"ru": "Клиенты не найдены",
+"kk": "Клиент табылмады"
+},
+"Merge these two customers? This cannot be undone.": {
+"ru": "Объединить этих двух клиентов? Это нельзя отменить.",
+"kk": "Осы екі клиентті біріктіру керек пе? Мұны қайтару мүмкін емес."
+},
+"Customers merged": {
+"ru": "Клиенты объединены",
+"kk": "Клиенттер біріктірілді"
+}
+};
+let LANG = "en";
+function t(en){ return (LANG !== "en" && TR[en] && TR[en][LANG]) || en; }
+function applyLang(){
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {acceptNode: n => n.parentNode && ["SCRIPT","STYLE","OPTION"].includes(n.parentNode.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+  for(let n; (n = w.nextNode());){
+    if(n.__en === undefined) n.__en = n.nodeValue;
+    const core = n.__en.replace(/\s+/g," ").trim(); if(!core) continue;
+    const lead = n.__en.match(/^\s*/)[0], tail = n.__en.match(/\s*$/)[0];
+    n.nodeValue = lead + t(core) + tail;
+  }
+  document.querySelectorAll("[placeholder]").forEach(el => { if(el.dataset.enPh === undefined) el.dataset.enPh = el.placeholder; el.placeholder = t(el.dataset.enPh); });
+  document.documentElement.lang = LANG;
+}
+function setLang(l){ LANG = ["en","ru","kk"].includes(l) ? l : "en"; try{ localStorage.setItem("lang", LANG); }catch(e){} applyLang(); }
+(function(){ let l = "en"; try{ l = localStorage.getItem("lang") || "en"; }catch(e){} $("lang").value = ["en","ru","kk"].includes(l) ? l : "en"; setLang($("lang").value); })();
+
+// ---------- search customers by name or phone ----------
+async function searchCustomers(){
+  try{
+    const rows = await api("/api/customers/search?q="+encodeURIComponent($("csearch").value.trim()));
+    $("cres").innerHTML = rows.length ? rows.map(r => `<button type="button" class="secondary" style="margin:4px 4px 0 0" data-phone="${esc(r.phone)}">${esc(r.full_name)} - ${esc(r.phone)}</button>`).join("")
+                                      : `<div class="msg">${esc(t("No customers found"))}</div>`;
+    $("cres").querySelectorAll("button[data-phone]").forEach(b => b.onclick = () => { $("phone").value = b.dataset.phone; $("cres").innerHTML = ""; findCustomer(); });
+  }catch(e){ show("cres", esc(e.message), true); }
+}
+// ---------- manager: merge duplicate customers ----------
+async function mergeCustomers(){
+  if(!confirm(t("Merge these two customers? This cannot be undone."))) return;
+  try{
+    const r = await api("/api/admin/merge-customers",{method:"POST",body:JSON.stringify({source_id:$("mgSrc").value,target_id:$("mgTgt").value})});
+    show("mgMsg", `${esc(t("Customers merged"))}: <b>${esc(r.customer.full_name)}</b> (ID ${r.customer.customer_id}), ${r.customer.loyalty_points} pts`);
+    $("mgSrc").value = $("mgTgt").value = "";
+  }catch(e){ show("mgMsg", esc(e.message), true); }
+}
 async function logout(){ await api("/api/logout",{method:"POST",body:"{}"}); location.reload(); }
+let allProducts = [], qty = {};     // allProducts: full list (prices for the total); products: what the search shows; qty: chosen quantities
+async function refreshProducts(){ allProducts = await api("/api/products"); await loadProducts(); }
+async function loadProducts(){
+  const q = $("psearch") ? $("psearch").value.trim() : "";
+  products = q ? await api("/api/products?q="+encodeURIComponent(q)) : allProducts;
+  drawProducts();
+}
+function setQty(id, v){ qty[id] = Math.max(0, parseInt(v||"0",10) || 0); recalc(); }
 function drawProducts(){
-  $("prod").innerHTML = products.map(p => `<tr><td>${esc(p.product_name)}</td><td>${p.price.toFixed(2)}</td><td>${p.stock_qty}</td>
-    <td><input type="number" min="0" max="100" value="0" data-id="${p.product_id}" oninput="recalc()"></td></tr>`).join("");
+  $("prod").innerHTML = products.length ? products.map(p => `<tr><td>${esc(p.product_name)}</td><td>${p.price.toFixed(2)}</td><td>${p.stock_qty}</td>
+    <td><input type="number" min="0" max="100" value="${qty[p.product_id]||0}" data-id="${p.product_id}" oninput="setQty(${p.product_id}, this.value)"></td></tr>`).join("")
+    : `<tr><td colspan="4">${esc(t("No products found"))}</td></tr>`;
   recalc();
 }
-function items(){ return [...document.querySelectorAll("#prod input")].map(i=>({product_id:+i.dataset.id, quantity:+i.value})).filter(x=>x.quantity>0); }
+function items(){ return Object.keys(qty).map(id=>({product_id:+id, quantity:qty[id]})).filter(x=>x.quantity>0); }
 function recalc(){ // display only - the server calculates the real total, the real limit and the real points
-  const total = items().reduce((s,x)=>s+x.quantity*products.find(p=>p.product_id===x.product_id).price,0);
+  const total = items().reduce((s,x)=>s+x.quantity*allProducts.find(p=>p.product_id===x.product_id).price,0);
   $("total").textContent = total.toFixed(2);
   if(!rules){ $("ptsHint").textContent = "(points rules not available - update app.py)"; $("toPay").textContent = total.toFixed(2); return; }
   const value = parseFloat(rules.point_value), share = parseFloat(rules.max_redeem_share);
@@ -251,14 +671,14 @@ async function addCustomer(){ // the server checks the phone, the name and dupli
   }catch(e){ show("ncMsg", esc(e.message), true); }
 }
 async function pay(result){
-  if(!customer) return show("payMsg","Find the customer first",true);
-  if(!items().length) return show("payMsg","Add at least one product",true);
+  if(!customer) return show("payMsg",esc(t("Find the customer first")),true);
+  if(!items().length) return show("payMsg",esc(t("Add at least one product")),true);
   try{
     const r = await api("/api/purchase",{method:"POST",body:JSON.stringify({customer_id:customer.customer_id,items:items(),payment:result,points_to_use:parseInt($("usePts").value||"0",10)||0})});
     show("payMsg", `Saved. Receipt ${esc(r.payment_ref)} - total <b>$${r.total.toFixed(2)}</b> - points used <b>${r.points_used}</b> - paid in money <b>$${r.amount_to_pay.toFixed(2)}</b> - points earned <b>${r.points_earned}</b> - new balance <b>${r.loyalty_points}</b>`);
-    $("usePts").value = 0;
-    products = await api("/api/products"); drawProducts(); findCustomer(false);
-  }catch(e){ show("payMsg", esc(e.message), true); products = await api("/api/products"); drawProducts(); }
+    $("usePts").value = 0; qty = {};
+    await refreshProducts(); findCustomer(false);
+  }catch(e){ show("payMsg", esc(e.message), true); await refreshProducts(); }
 }
 function table(rows){ if(!rows.length) return "<div class='msg'>No rows</div>";
   const k = Object.keys(rows[0]); return "<div class='table-wrap'><table><tr>"+k.map(x=>`<th>${esc(x)}</th>`).join("")+"</tr>"+rows.map(r=>"<tr>"+k.map(x=>`<td>${esc(r[x])}</td>`).join("")+"</tr>").join("")+"</table></div>"; }

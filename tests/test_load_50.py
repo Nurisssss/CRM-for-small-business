@@ -1,4 +1,6 @@
 """NFR-01 Concurrency Test: sends 50 simultaneous requests at once and measures response time."""
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import concurrent.futures, json, os, tempfile, threading, time, urllib.request
 import app
 
