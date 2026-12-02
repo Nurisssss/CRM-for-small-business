@@ -17,7 +17,7 @@ Tool used: **Claude (Anthropic)**. We keep this file honest and update it when w
 
 ## Per-person notes
 Each member writes 1-2 lines here about their own AI use (tool, task, what they verified):
-- Nurislam: *(write here)*
+- Nurislam Syrgabayev: Used Claude to generate the first version of src/app.py (login, roles, purchase transaction) from our database design, and to suggest the points rule and its tests. I read the code, ran the tests, changed the demo data and fixed errors in app.py and style.css. I adjusted the IP-address login limit and the rule that ends other sessions after a password change, then checked them with tests/test_security.py and tests/test_security_week13.py. I checked the points rule by hand (541 points on $18.00 is refused, 540 is accepted) and with seed/check.sql. I did not use AI for the project topic or for secrets, and no API keys are in the repo.
 - Almas: *(write here)*
 - Aknur: *(write here)*
 - Akbota: *(write here)*
