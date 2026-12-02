@@ -709,6 +709,13 @@ def points_rules():
     }
 
 
+def whole_number(value):
+    """BUG-1 fix: a whole number sent as JSON int or digit text ("2"). Refuses true/false, 1.9, "2.5", lists, null.
+    int(1.9) would silently cut it to 1, so the customer would pay for a different quantity than the cashier typed."""
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError
+    return int(value)
+
 def record_purchase(user, data):
     """Record a purchase atomically, including eligible loyalty discount."""
     try:
@@ -720,11 +727,13 @@ def record_purchase(user, data):
 
         items = {}
         for item in raw:
-            product_id = int(item["product_id"])
-            quantity = int(item["quantity"])
+            product_id = whole_number(item["product_id"])     # BUG-1 fix: 1.9 or true is refused, not cut to 1
+            quantity = whole_number(item["quantity"])
             if not (1 <= quantity <= 100):
                 raise ValueError
             items[product_id] = items.get(product_id, 0) + quantity
+        if any(q > 100 for q in items.values()):              # BUG-3 fix: the 1-100 rule is checked AFTER lines are joined
+            raise ValueError
     except (TypeError, ValueError, KeyError):
         raise ApiError(
             400,
@@ -1047,7 +1056,10 @@ def merge_customers(user, data):
         for table in ("Purchase", "Customer_Note", "Points_Log"):
             moved[table] = db.execute(f"UPDATE {table} SET customer_id=? WHERE customer_id=?", (tgt_id, src_id)).rowcount
         # Combine points and keep newer phone/email
-        new_phone = src["phone"]
+        # BUG-2 fix: keep the phone of the profile updated LATER (before: always the source phone,
+        # so merging an old profile into a new one brought the old phone back)
+        newer = src if (src["last_updated"] or "") >= (tgt["last_updated"] or "") else tgt
+        new_phone = newer["phone"]
         new_email = tgt["email"] or src["email"]
         new_points = tgt["loyalty_points"] + src["loyalty_points"]
         new_password = src["password_hash"] or tgt["password_hash"]
