@@ -1,16 +1,10 @@
-"""Backup and restore for crm.db (Inkar).  Only the Python standard library is used.
+"""Backup and restore for crm.db.
 
   python backup_db.py backup                 copy crm.db to backups/crm_YYYY-MM-DD_HH-MM-SS.db
   python backup_db.py list                   show all backup files (newest last)
   python backup_db.py restore                bring back the NEWEST backup
   python backup_db.py restore FILE           bring back one chosen backup (name or path)
-  python backup_db.py delete-customer PHONE  DEMO ONLY: delete one customer, to show that restore brings it back
-
-Why it is safe:
- - backup uses SQLite's own backup function, so the copy is consistent even while app.py is running;
- - the backup is checked (PRAGMA integrity_check) before it is accepted;
- - before a restore, the CURRENT database is saved as backups/crm_before_restore_<date>.db, so a restore can be undone.
-Use CRM_DB=path to work with another database file (same variable as app.py)."""
+  python backup_db.py delete-customer PHONE  DEMO ONLY: delete one customer, to show that restore brings it back"""
 import glob, os, sqlite3, sys
 from datetime import datetime
 
@@ -41,22 +35,32 @@ def counts(path):
     try: return {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("Customer", "Purchase", "Employee")}
     finally: db.close()
 
-def backups():
-    """Regular backups only (the 'before_restore' safety copies are listed too, but never picked as 'newest')."""
-    return sorted(glob.glob(os.path.join(BACKUP_DIR, "crm_*.db")))
+def backups(folder=None):
+    return sorted(glob.glob(os.path.join(folder or BACKUP_DIR, "crm_*.db")), key=lambda f: (os.path.getmtime(f), f))
 
-def unique_path(name):
-    p = os.path.join(BACKUP_DIR, name + ".db"); n = 2
-    while os.path.exists(p): p = os.path.join(BACKUP_DIR, f"{name}_{n}.db"); n += 1
+def unique_path(name, folder=None):
+    folder = folder or BACKUP_DIR
+    p = os.path.join(folder, name + ".db"); n = 2
+    while os.path.exists(p): p = os.path.join(folder, f"{name}_{n}.db"); n += 1
     return p
+
+def make_backup(db_path=None, folder=None, keep=None):
+    db_path, folder = db_path or DB_PATH, folder or BACKUP_DIR
+    if not os.path.exists(db_path): raise RuntimeError(f"{db_path} not found")
+    os.makedirs(folder, exist_ok=True)
+    out = unique_path("crm_" + stamp(), folder)
+    copy_db(db_path, out)
+    if not is_good(out):
+        os.remove(out); raise RuntimeError("the backup failed the integrity check")
+    if keep:
+        regular = [f for f in backups(folder) if "before_restore" not in os.path.basename(f)]
+        for old in regular[:-keep]: os.remove(old)
+    return out
 
 def backup():
     if not os.path.exists(DB_PATH): sys.exit(f"ERROR: {DB_PATH} not found. Start app.py once so it creates crm.db.")
-    os.makedirs(BACKUP_DIR, exist_ok=True)
-    out = unique_path("crm_" + stamp())
-    copy_db(DB_PATH, out)
-    if not is_good(out):
-        os.remove(out); sys.exit("ERROR: the backup failed the integrity check and was deleted. Nothing was saved.")
+    try: out = make_backup(DB_PATH, BACKUP_DIR)
+    except RuntimeError: sys.exit("ERROR: the backup failed the integrity check and was deleted. Nothing was saved.")
     c = counts(out)
     print(f"Backup created: {os.path.relpath(out)}  ({os.path.getsize(out)} bytes; {c['Customer']} customers, {c['Purchase']} purchases)")
 
@@ -81,17 +85,17 @@ def restore(arg, yes):
     print(f"Restoring from {os.path.basename(src)}  ({c['Customer']} customers, {c['Purchase']} purchases)")
     print("This replaces the current data in crm.db with the data in the backup.")
     if not yes and input("Type YES to continue: ").strip() != "YES": sys.exit("Cancelled. Nothing was changed.")
-    if os.path.exists(DB_PATH):                      # safety copy of the current state, so the restore can be undone
+    if os.path.exists(DB_PATH):
         os.makedirs(BACKUP_DIR, exist_ok=True)
         safe = unique_path("crm_before_restore_" + stamp()); copy_db(DB_PATH, safe)
         print("Current database saved first as:", os.path.relpath(safe))
-    copy_db(src, DB_PATH)                            # backup -> crm.db (SQLite's own function: safe even if app.py is open)
+    copy_db(src, DB_PATH)
     if not is_good(DB_PATH): sys.exit("ERROR: crm.db failed the integrity check after restore. Use the before_restore file.")
     after = counts(DB_PATH)
     print(f"Restore done. crm.db now has {after['Customer']} customers and {after['Purchase']} purchases.")
 
 def delete_customer(phone):
-    """DEMO helper: deletes one customer that has no purchases/notes (the database rules protect the others)."""
+    """Demo only: deletes a customer without purchases or notes."""
     db = sqlite3.connect(DB_PATH, isolation_level=None); db.execute("PRAGMA foreign_keys = ON")
     try:
         row = db.execute("SELECT customer_id, full_name FROM Customer WHERE phone=?", (phone,)).fetchone()

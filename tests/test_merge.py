@@ -1,7 +1,4 @@
-"""test_merge.py  (Inkar) - tests for merge_customers.sql. Only the Python standard library is used.
-Run:  python test_merge.py           (to save the output:  python test_merge.py > merge_results.txt 2>&1)
-Every test builds a NEW temporary database from schema.sql + data.sql, so crm.db is never touched.
-First it prints the demo (customer 4 and duplicate 5 BEFORE and AFTER the merge), then the 8 tests."""
+"""Merge tests.  Run:  python tests/test_merge.py"""
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import os, re, sqlite3, tempfile, unittest
@@ -12,10 +9,9 @@ def read(name):
 
 def new_db():
     path = os.path.join(tempfile.mkdtemp(), "merge_test.db")
-    db = sqlite3.connect(path, isolation_level=None)          # the SQL file controls BEGIN / COMMIT itself
+    db = sqlite3.connect(path, isolation_level=None)
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript(read("schema.sql")); db.executescript(read("data.sql"))
-    # like app.py at start: every current balance becomes an 'opening' row of the points ledger
     db.execute("""INSERT INTO Points_Log (customer_id, purchase_id, points_change, reason, created_at)
                   SELECT customer_id, NULL, loyalty_points, 'opening', '2026-11-01 00:00' FROM Customer WHERE loyalty_points > 0""")
     return db
@@ -28,11 +24,10 @@ def run_merge(db, source, target, manager=2):
     try:
         db.executescript(sql)
     except sqlite3.DatabaseError:
-        if db.in_transaction: db.execute("ROLLBACK")          # undo everything, like the app does
+        if db.in_transaction: db.execute("ROLLBACK")
         raise
 
 def snapshot(db):
-    """Everything the merge may change, to prove that a refused merge changes nothing."""
     return [db.execute(f"SELECT * FROM {t} ORDER BY 1, 2").fetchall() for t in ("Customer", "Purchase", "Customer_Note", "Points_Log")]
 
 CHECK1 = re.search(r"-- CHECK 1.*?\n(SELECT.*?);", read("check.sql"), re.S).group(1)
@@ -62,12 +57,12 @@ class MergeTests(unittest.TestCase):
         self.assertIsNone(self.db.execute("SELECT 1 FROM Customer WHERE phone='+7 700 000 01 04'").fetchone())
 
     def test_03_points_are_added(self):
-        run_merge(self.db, 5, 4)                                   # 18 + 6
+        run_merge(self.db, 5, 4)
         self.assertEqual(self.db.execute("SELECT loyalty_points FROM Customer WHERE customer_id=4").fetchone()[0], 24)
 
     def test_04_all_purchases_and_notes_move(self):
         run_merge(self.db, 5, 4)
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM Purchase WHERE customer_id=4").fetchone()[0], 3)   # 4, 6 and 9
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM Purchase WHERE customer_id=4").fetchone()[0], 3)
         for t in ("Purchase", "Customer_Note", "Points_Log"):
             self.assertEqual(self.db.execute(f"SELECT COUNT(*) FROM {t} WHERE customer_id=5").fetchone()[0], 0, t)
         self.assertIn("Merged duplicate profile #5", self.db.execute("SELECT group_concat(note_text) FROM Customer_Note WHERE customer_id=4").fetchone()[0])
@@ -75,8 +70,8 @@ class MergeTests(unittest.TestCase):
     def test_05_data_checks_still_pass(self):
         before = self.db.execute(CHECK1).fetchall()
         run_merge(self.db, 5, 4)
-        self.assertEqual(self.db.execute(CHECK1).fetchall(), before)   # totals are not changed by the merge
-        self.assertEqual(self.db.execute(CHECK2).fetchall(), [])       # balance = sum of the points ledger
+        self.assertEqual(self.db.execute(CHECK1).fetchall(), before)
+        self.assertEqual(self.db.execute(CHECK2).fetchall(), [])
         self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_06_merge_into_itself_refused(self):
@@ -91,8 +86,50 @@ class MergeTests(unittest.TestCase):
 
     def test_08_employee_cannot_merge(self):
         before = snapshot(self.db)
-        with self.assertRaises(sqlite3.IntegrityError): run_merge(self.db, 5, 4, manager=1)   # employee 1 is not a Manager
+        with self.assertRaises(sqlite3.IntegrityError): run_merge(self.db, 5, 4, manager=1)
         self.assertEqual(snapshot(self.db), before)
+
+    def test_09_client_account_moves_with_the_new_phone(self):
+        self.db.execute("UPDATE Customer SET password_hash='salt$hash' WHERE customer_id=5")
+        run_merge(self.db, 5, 4)
+        self.assertEqual(self.db.execute("SELECT phone, password_hash FROM Customer WHERE customer_id=4").fetchone(),
+                         ("+7 701 555 04 04", "salt$hash"))
+
+
+class AppMergeTests(unittest.TestCase):
+    def setUp(self):
+        import app
+        self.app = app
+        app.DB_PATH = os.path.join(tempfile.mkdtemp(), "app_merge.db"); app.SESSIONS.clear(); app.FAILED.clear(); app.init_db()
+        self.mgr = {"employee_id": 2, "role": "Manager"}; self.emp = {"employee_id": 1, "role": "Employee"}
+    def q(self, sql, *a):
+        db = self.app.connect(); r = db.execute(sql, a).fetchall(); db.close(); return r
+
+    def test_10_duplicates_list_finds_madina(self):
+        pairs = {(r["keep_id"], r["duplicate_id"]): r["reason"] for r in self.app.find_duplicates(self.mgr)}
+        self.assertEqual(pairs, {(4, 5): "same name"})
+
+    def test_11_employee_cannot_see_duplicates(self):
+        with self.assertRaises(self.app.ApiError) as e: self.app.find_duplicates(self.emp)
+        self.assertEqual(e.exception.status, 403)
+
+    def test_12_client_can_log_in_after_the_merge(self):
+        db = self.app.connect(); db.execute("UPDATE Customer SET password_hash=? WHERE customer_id=5", (self.app.hash_pw("madina2026"),)); db.close()
+        self.app.merge_customers(self.mgr, {"source_id": 5, "target_id": 4})
+        sid, s = self.app.client_login({"phone": "+7 701 555 04 04", "password": "madina2026"})
+        self.assertEqual(s["customer_id"], 4)
+
+    def test_13_merge_leaves_a_note_and_moves_everything(self):
+        r = self.app.merge_customers(self.mgr, {"source_id": 5, "target_id": 4})
+        self.assertEqual((r["customer"]["loyalty_points"], r["moved"]["Purchase"]), (24, 1))
+        self.assertTrue(any("Merged duplicate #5" in n[0] for n in self.q("SELECT note_text FROM Customer_Note WHERE customer_id=4")))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM Customer WHERE customer_id=5")[0][0], 0)
+        self.assertNotIn((4, 5), [(d["keep_id"], d["duplicate_id"]) for d in self.app.find_duplicates(self.mgr)])
+
+    def test_14_login_of_the_deleted_profile_is_ended(self):
+        sid, _ = self.app._client_session(5, "Madina Omar", "+7 701 555 04 04")
+        self.app.merge_customers(self.mgr, {"source_id": 5, "target_id": 4})
+        self.assertNotIn(sid, self.app.SESSIONS)
 
 
 if __name__ == "__main__":

@@ -153,6 +153,34 @@ def init_db():
 
 
 
+# ---------- automatic backup ----------
+AUTO_BACKUP = os.environ.get("CRM_AUTO_BACKUP", "1") != "0"
+BACKUP_EVERY_HOURS = float(os.environ.get("CRM_BACKUP_HOURS", "24"))
+BACKUP_KEEP = int(os.environ.get("CRM_BACKUP_KEEP", "14"))
+BACKUP_STOP = threading.Event()
+
+def backup_folder():
+    return os.environ.get("CRM_BACKUP_DIR") or os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "backups")
+
+def auto_backup(reason):
+    import backup_db
+    try:
+        path = backup_db.make_backup(DB_PATH, backup_folder(), BACKUP_KEEP)
+        print(f"Backup ({reason}): {os.path.relpath(path)}")
+        return path
+    except Exception as e:
+        print(f"Backup FAILED ({reason}): {e}")
+        return None
+
+def start_auto_backup(every_seconds=None):
+    if not AUTO_BACKUP: return
+    every = every_seconds or BACKUP_EVERY_HOURS * 3600
+    auto_backup("server start")
+    def loop():
+        while not BACKUP_STOP.wait(every): auto_backup("daily")
+    threading.Thread(target=loop, daemon=True).start()
+
+
 # ---------- business functions ----------
 # ---------- business functions ----------
 def login(data, client_ip="unknown"):
@@ -396,7 +424,9 @@ def send_client_sms(data, client_ip="unknown"):
             raise ApiError(409, "This phone is already in the shop's records - ask the cashier to open your account")
     finally:
         db.close()
+    return _send_code(phone)
 
+def _send_code(phone):
     now = _now()
     with SMS_LOCK:
         existing = SMS_CODES.get(phone)
@@ -537,6 +567,72 @@ def client_change_password(user, data):
         return {"ok": True}
     finally:
         db.close()
+
+# ---------- client: change phone number, forgot password ----------
+def client_change_phone_sms(user, data):
+    require_client(user)
+    phone = normalize_phone(data.get("new_phone"))
+    if not phone: raise ApiError(400, "Phone must look like +7 700 000 01 01")
+    db = connect()
+    try:
+        c = db.execute("SELECT customer_id FROM Customer WHERE phone=?", (phone,)).fetchone()
+    finally:
+        db.close()
+    if c and c["customer_id"] == user["customer_id"]: raise ApiError(400, "This is already your phone number")
+    if c: raise ApiError(409, "This phone belongs to another customer - ask the cashier")
+    return _send_code(phone)
+
+def client_change_phone(user, data):
+    require_client(user)
+    phone = normalize_phone(data.get("new_phone"))
+    if not phone: raise ApiError(400, "Phone must look like +7 700 000 01 01")
+    _verify_client_sms(phone, data.get("sms_code", ""))
+    db = connect()
+    try:
+        db.execute("UPDATE Customer SET phone=?, last_updated=? WHERE customer_id=?",
+                   (phone, datetime.now().strftime("%Y-%m-%d"), user["customer_id"]))
+    except sqlite3.IntegrityError:
+        raise ApiError(409, "This phone belongs to another customer - ask the cashier")
+    finally:
+        db.close()
+    with SEC_LOCK:
+        for s in SESSIONS.values():
+            if s.get("role") == "Client" and s.get("customer_id") == user["customer_id"]: s["username"] = phone
+    return {"ok": True, "phone": phone}
+
+def _client_with_account(phone):
+    db = connect()
+    try:
+        c = db.execute("SELECT customer_id, full_name, password_hash FROM Customer WHERE phone=?", (phone,)).fetchone()
+    finally:
+        db.close()
+    if not c or not c["password_hash"]:
+        raise ApiError(404, "No online account with this phone - sign up, or ask the cashier")
+    return c
+
+def client_forgot_sms(data):
+    phone = normalize_phone(data.get("phone"))
+    if not phone: raise ApiError(400, "Phone must look like +7 700 000 01 01")
+    _client_with_account(phone)
+    return _send_code(phone)
+
+def client_reset_password(data):
+    phone = normalize_phone(data.get("phone"))
+    if not phone: raise ApiError(400, "Phone must look like +7 700 000 01 01")
+    new = data.get("new_password", "")
+    validate_password(new)
+    c = _client_with_account(phone)
+    _verify_client_sms(phone, data.get("sms_code", ""))
+    db = connect()
+    try:
+        db.execute("UPDATE Customer SET password_hash=? WHERE customer_id=?", (hash_pw(new), c["customer_id"]))
+    finally:
+        db.close()
+    with SEC_LOCK:
+        for sid in [sid for sid, s in list(SESSIONS.items()) if s.get("role") == "Client" and s.get("customer_id") == c["customer_id"]]:
+            del SESSIONS[sid]
+    return _client_session(c["customer_id"], c["full_name"], phone)
+
 
 
 def list_products(search=None):
@@ -912,6 +1008,21 @@ def list_customer_notes(customer_id):
         (cid,))]
     db.close(); return rows
 
+DUPLICATES_SQL = """
+SELECT c1.customer_id AS keep_id, c1.full_name, c1.phone AS old_phone, c1.loyalty_points AS keep_points,
+       c2.customer_id AS duplicate_id, c2.full_name AS duplicate_name, c2.phone AS new_phone, c2.loyalty_points AS duplicate_points,
+       CASE WHEN c1.full_name = c2.full_name THEN 'same name' ELSE 'same email' END AS reason
+FROM Customer c1
+JOIN Customer c2 ON c1.customer_id < c2.customer_id
+ AND (c1.full_name = c2.full_name OR (c1.email IS NOT NULL AND c1.email = c2.email))
+ORDER BY c1.customer_id, c2.customer_id"""
+
+def find_duplicates(user):
+    require_manager(user)
+    db = connect()
+    rows = [dict(r) for r in db.execute(DUPLICATES_SQL)]
+    db.close(); return rows
+
 def merge_customers(user, data):
     require_manager(user)
     try:
@@ -921,6 +1032,8 @@ def merge_customers(user, data):
         raise ApiError(400, "source_id and target_id must be numbers")
     if src_id == tgt_id:
         raise ApiError(400, "Cannot merge a customer with themselves")
+    if AUTO_BACKUP and not auto_backup("before merge"):
+        raise ApiError(503, "Could not make a backup before the merge - nothing was changed")
     db = connect()
     try:
         db.execute("BEGIN")
@@ -930,22 +1043,29 @@ def merge_customers(user, data):
             raise ApiError(404, "Customer not found")
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         # Move purchases, notes, and points ledger rows to target_id
-        db.execute("UPDATE Purchase SET customer_id=? WHERE customer_id=?", (tgt_id, src_id))
-        db.execute("UPDATE Customer_Note SET customer_id=? WHERE customer_id=?", (tgt_id, src_id))
-        db.execute("UPDATE Points_Log SET customer_id=? WHERE customer_id=?", (tgt_id, src_id))
+        moved = {}
+        for table in ("Purchase", "Customer_Note", "Points_Log"):
+            moved[table] = db.execute(f"UPDATE {table} SET customer_id=? WHERE customer_id=?", (tgt_id, src_id)).rowcount
         # Combine points and keep newer phone/email
         new_phone = src["phone"]
         new_email = tgt["email"] or src["email"]
         new_points = tgt["loyalty_points"] + src["loyalty_points"]
+        new_password = src["password_hash"] or tgt["password_hash"]
         db.execute("DELETE FROM Customer WHERE customer_id=?", (src_id,))
-        db.execute("UPDATE Customer SET phone=?, email=?, loyalty_points=?, last_updated=? WHERE customer_id=?",
-                   (new_phone, new_email, new_points, now[:10], tgt_id))
+        db.execute("UPDATE Customer SET phone=?, email=?, loyalty_points=?, last_updated=?, password_hash=? WHERE customer_id=?",
+                   (new_phone, new_email, new_points, now[:10], new_password, tgt_id))
+        db.execute("INSERT INTO Customer_Note (customer_id, employee_id, note_text) VALUES (?,?,?)",
+                   (tgt_id, user["employee_id"], f"Merged duplicate #{src_id} into this customer. Phone {tgt['phone']} -> {new_phone}. "
+                                                 f"Points added: {src['loyalty_points']}."))
         db.execute("COMMIT")
+        with SEC_LOCK:
+            for sid in [sid for sid, s in list(SESSIONS.items()) if s.get("role") == "Client" and s.get("customer_id") == src_id]:
+                del SESSIONS[sid]
         updated = dict(db.execute("SELECT * FROM Customer WHERE customer_id=?", (tgt_id,)).fetchone())
         updated.pop("password_hash", None)                # never send a password hash to the browser
-        return {"ok": True, "customer": updated}
+        return {"ok": True, "customer": updated, "deleted_customer_id": src_id, "moved": moved}
     except Exception:
-        db.execute("ROLLBACK")
+        if db.in_transaction: db.execute("ROLLBACK")
         raise
     finally:
         db.close()
@@ -953,7 +1073,8 @@ def merge_customers(user, data):
 
 
 # ---------- HTTP ----------
-CLIENT_ROUTES = {("POST", "/api/logout"), ("GET", "/api/me"), ("GET", "/api/client/me"), ("GET", "/api/client/points"), ("POST", "/api/client/password"), ("GET", "/api/rules")}
+CLIENT_ROUTES = {("POST", "/api/logout"), ("GET", "/api/me"), ("GET", "/api/client/me"), ("GET", "/api/client/points"), ("POST", "/api/client/password"), ("GET", "/api/rules"),
+                 ("POST", "/api/client/phone/send-sms"), ("POST", "/api/client/phone")}
 
 
 #HTTP
@@ -1005,8 +1126,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(201, register(self._body(), self.client_address[0]))
             if method == "POST" and u.path == "/api/client/send-sms":
                 return self._send(200, send_client_sms(self._body(), self.client_address[0]))
-            if method == "POST" and u.path in ("/api/client/register", "/api/client/login"):
-                sid, s = (client_register(self._body()) if u.path.endswith("register") else client_login(self._body(), self.client_address[0]))
+            if method == "POST" and u.path == "/api/client/forgot/send-sms":
+                return self._send(200, client_forgot_sms(self._body()))
+            if method == "POST" and u.path in ("/api/client/register", "/api/client/login", "/api/client/forgot/reset"):
+                sid, s = (client_register(self._body()) if u.path.endswith("register") else
+                          client_reset_password(self._body()) if u.path.endswith("reset") else client_login(self._body(), self.client_address[0]))
                 return self._send(201 if u.path.endswith("register") else 200, {"username": s["username"], "role": s["role"], "name": s["name"]},
                                   {"Set-Cookie": f"sid={sid}; HttpOnly; SameSite=Strict; Path=/"})
             user = self._user()
@@ -1015,6 +1139,8 @@ class Handler(BaseHTTPRequestHandler):
                 if (method, u.path) == ("GET", "/api/client/me"): return self._send(200, client_me(user))
                 if (method, u.path) == ("GET", "/api/client/points"): return self._send(200, client_points(user))
                 if (method, u.path) == ("POST", "/api/client/password"): return self._send(200, client_change_password(user, self._body()))
+                if (method, u.path) == ("POST", "/api/client/phone/send-sms"): return self._send(200, client_change_phone_sms(user, self._body()))
+                if (method, u.path) == ("POST", "/api/client/phone"): return self._send(200, client_change_phone(user, self._body()))
             if method == "POST" and u.path == "/api/logout":
                 for k in [k for k, v in SESSIONS.items() if v is user]: del SESSIONS[k]
                 return self._send(200, {"ok": True}, {"Set-Cookie": "sid=; Max-Age=0; Path=/"})
@@ -1035,6 +1161,7 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET" and u.path == "/api/customer/notes": return self._send(200, list_customer_notes(q.get("customer_id")))
             if method == "POST" and u.path == "/api/customer/notes": return self._send(201, add_customer_note(user, self._body()))
             if method == "POST" and u.path == "/api/admin/merge-customers": return self._send(200, merge_customers(user, self._body()))
+            if method == "GET" and u.path == "/api/admin/duplicates": return self._send(200, find_duplicates(user))
             raise ApiError(404, "Not found")
         except ApiError as e:
             self._send(e.status, {"error": e.message})
@@ -1053,6 +1180,7 @@ def make_server(port=8000):
 
 if __name__ == "__main__":
     srv = make_server()
+    start_auto_backup()
     print("CRM prototype running on http://localhost:8000  (Ctrl+C to stop)")
     print(f"Shop code for registering new employees: {SHOP_CODE}  (change it: CRM_SHOP_CODE=yourcode python app.py)")
     print("Demo logins: aruzhan / cashier123 (Employee)   daniyar / manager123 (Manager)")

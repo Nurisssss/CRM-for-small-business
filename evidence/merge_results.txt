@@ -8,13 +8,21 @@ Purchase   (9, 5, '2026-11-05 12:15', 6.5)
 Note       (5, 'Says she changed her phone number; old profile not found at the till.')
 
 --- AFTER the merge (5 merged into 4) ---
-Customer   (4, 'Madina Omar', '+7 701 555 04 04', 'madina@example.com', 24, '2026-11-12')
+Customer   (4, 'Madina Omar', '+7 701 555 04 04', 'madina@example.com', 24, '2026-12-02')
 Purchase   (4, 4, '2026-10-15 17:10', 18)
 Purchase   (6, 4, '2026-09-28 13:00', 18)
 Purchase   (9, 4, '2026-11-05 12:15', 6.5)
 Note       (4, 'Says she changed her phone number; old profile not found at the till.')
 Note       (4, 'Merged duplicate profile #5 into this one. Phone changed from +7 700 000 01 04 to +7 701 555 04 04. Points added: 6.')
 
+test_10_duplicates_list_finds_madina (__main__.AppMergeTests.test_10_duplicates_list_finds_madina) ... ok
+test_11_employee_cannot_see_duplicates (__main__.AppMergeTests.test_11_employee_cannot_see_duplicates) ... ok
+test_12_client_can_log_in_after_the_merge (__main__.AppMergeTests.test_12_client_can_log_in_after_the_merge) ... Backup (before merge): ../../../tmp/tmpl3sorppb/backups/crm_2026-12-02_19-45-20.db
+ok
+test_13_merge_leaves_a_note_and_moves_everything (__main__.AppMergeTests.test_13_merge_leaves_a_note_and_moves_everything) ... Backup (before merge): ../../../tmp/tmp3h152lg_/backups/crm_2026-12-02_19-45-20.db
+ok
+test_14_login_of_the_deleted_profile_is_ended (__main__.AppMergeTests.test_14_login_of_the_deleted_profile_is_ended) ... Backup (before merge): ../../../tmp/tmpmmk0n650/backups/crm_2026-12-02_19-45-20.db
+ok
 test_01_duplicate_is_deleted (__main__.MergeTests.test_01_duplicate_is_deleted) ... ok
 test_02_kept_profile_gets_the_new_phone (__main__.MergeTests.test_02_kept_profile_gets_the_new_phone) ... ok
 test_03_points_are_added (__main__.MergeTests.test_03_points_are_added) ... ok
@@ -23,8 +31,9 @@ test_05_data_checks_still_pass (__main__.MergeTests.test_05_data_checks_still_pa
 test_06_merge_into_itself_refused (__main__.MergeTests.test_06_merge_into_itself_refused) ... ok
 test_07_unknown_customer_refused (__main__.MergeTests.test_07_unknown_customer_refused) ... ok
 test_08_employee_cannot_merge (__main__.MergeTests.test_08_employee_cannot_merge) ... ok
+test_09_client_account_moves_with_the_new_phone (__main__.MergeTests.test_09_client_account_moves_with_the_new_phone) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 0.130s
+Ran 14 tests in 0.745s
 
 OK
