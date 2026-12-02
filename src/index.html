@@ -41,6 +41,25 @@
   </div>
   <button onclick="clientLogin()">Log in to loyalty account</button>
   <div id="clLoginMsg"></div>
+  <p><small><a href="#" onclick="$('fpBox').classList.toggle('hidden');return false">Forgot password?</a></small></p>
+  <div id="fpBox" class="hidden">
+    <p style="margin:0 0 10px"><small>We send a code to the phone of your account.</small></p>
+    <div class="field" style="margin-bottom:10px">
+      <label for="fpPhone">Phone number</label>
+      <div class="sms-row">
+        <input id="fpPhone" placeholder="+7 700 000 01 01" autocomplete="tel" oninput="$('fpSmsStatus').innerHTML=''; show('fpMsg','')">
+        <button type="button" class="secondary" onclick="forgotSms()">Send SMS code</button>
+        <input id="fpCode" placeholder="6-digit SMS code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" style="max-width:170px">
+      </div>
+      <div id="fpSmsStatus"></div>
+    </div>
+    <div class="form-grid">
+      <div class="field"><label for="fpPw">New password</label><input id="fpPw" type="password" placeholder="8+ chars, letter and digit" autocomplete="new-password"></div>
+      <div class="field"><label for="fpPw2">Repeat new password</label><input id="fpPw2" type="password" placeholder="Repeat new password" autocomplete="new-password"></div>
+    </div>
+    <button onclick="forgotReset()">Set new password and log in</button>
+    <div id="fpMsg"></div>
+  </div>
   <p><small>New client? <a href="#" onclick="toggleClient('reg');return false">Sign up with SMS verification</a> &middot; Staff? <a href="#" onclick="toggleClient('off');return false">Staff log in</a></small></p>
 </div>
 
@@ -78,6 +97,7 @@
   </div>
   <button onclick="clientSignup()">Verify SMS &amp; create account</button>
   <div id="crMsg"></div>
+  <p><small>Changed your phone number? Do not sign up again: log in with your old number and change it in your account.</small></p>
   <p><small>Already have an account? <a href="#" onclick="toggleClient('login');return false">Log in</a></small></p>
 </div>
 
@@ -96,9 +116,26 @@
   <div class="box top">
     <div id="clWho"></div>
     <div>
+      <button class="secondary" onclick="$('clPhBox').classList.toggle('hidden')">Change phone number</button>
       <button class="secondary" onclick="$('clPwBox').classList.toggle('hidden')">Change password</button>
       <button class="secondary" onclick="logout()">Log out</button>
     </div>
+  </div>
+
+  <div id="clPhBox" class="box hidden">
+    <h2>Change my phone number</h2>
+    <p style="margin:0 0 10px"><small>Your points and history stay. We send a code to the NEW number to check that it is yours.</small></p>
+    <div class="field" style="margin-bottom:10px">
+      <label for="chPhone">New phone number</label>
+      <div class="sms-row">
+        <input id="chPhone" placeholder="+7 700 000 01 01" autocomplete="tel" oninput="$('chSmsStatus').innerHTML=''; show('chMsg','')">
+        <button type="button" class="secondary" onclick="changePhoneSms()">Send SMS code</button>
+        <input id="chCode" placeholder="6-digit SMS code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" style="max-width:170px">
+      </div>
+      <div id="chSmsStatus"></div>
+    </div>
+    <button onclick="changePhone()">Confirm new number</button>
+    <div id="chMsg"></div>
   </div>
 
   <div id="clPwBox" class="box hidden">
@@ -143,7 +180,7 @@
   <div class="box"><h2><span class="step">1</span> Find the customer</h2>
     <input id="phone" size="22" placeholder="+7 700 000 01 01"> <button onclick="findCustomer()">Find by phone</button>
     <div id="custMsg"></div>
-    <p style="margin:10px 0 0"><input id="csearch" size="22" placeholder="Search by name or phone"> <button class="secondary" onclick="searchCustomers()">Search</button></p>
+    <p style="margin:10px 0 0"><input id="csearch" size="22" placeholder="Search by name or phone" oninput="if(!this.value.trim()) $('cres').innerHTML=''" onkeydown="if(event.key==='Enter') searchCustomers()"> <button class="secondary" onclick="searchCustomers()">Search</button></p>
     <div id="cres"></div>
     <div id="hist"></div>
     <p style="margin:12px 0 0"><small>Not found? <a href="#" onclick="toggleNewCust();return false">Register a new customer</a></small></p>
@@ -176,6 +213,8 @@
 
   <div id="mrg" class="box hidden"><h2>Manager: merge duplicate customers</h2>
     <small>Moves purchases, notes and points of the duplicate into the customer you keep, then deletes the duplicate.</small><br>
+    <button class="secondary" onclick="loadDuplicates()">Find possible duplicates</button>
+    <div id="dupOut"></div>
     <input id="mgSrc" type="number" min="1" placeholder="Duplicate customer ID" style="width:190px"> <input id="mgTgt" type="number" min="1" placeholder="Keep customer ID" style="width:190px">
     <button class="danger" onclick="mergeCustomers()">Merge customers</button>
     <div id="mgMsg"></div>
@@ -579,6 +618,102 @@ const TR = {
 "Customers merged": {
 "ru": "Клиенты объединены",
 "kk": "Клиенттер біріктірілді"
+},
+"Find possible duplicates": {
+"ru": "Найти возможные дубли",
+"kk": "Ықтимал көшірмелерді табу"
+},
+"No possible duplicates": {
+"ru": "Возможных дублей нет",
+"kk": "Ықтимал көшірмелер жоқ"
+},
+"Same name or same e-mail. Check with the customer first: two different people can have the same name.": {
+"ru": "Одинаковое имя или e-mail. Сначала уточните у клиента: у двух разных людей может быть одно имя.",
+"kk": "Аты немесе e-mail бірдей. Алдымен клиенттен нақтылаңыз: екі түрлі адамның аты бірдей болуы мүмкін."
+},
+"Keep": {
+"ru": "Оставить",
+"kk": "Қалдыру"
+},
+"Duplicate": {
+"ru": "Дубль",
+"kk": "Көшірме"
+},
+"Why": {
+"ru": "Почему",
+"kk": "Неліктен"
+},
+"same name": {
+"ru": "одинаковое имя",
+"kk": "аты бірдей"
+},
+"same email": {
+"ru": "одинаковый e-mail",
+"kk": "e-mail бірдей"
+},
+"Select": {
+"ru": "Выбрать",
+"kk": "Таңдау"
+},
+"Forgot password?": {
+"ru": "Забыли пароль?",
+"kk": "Құпия сөзді ұмыттыңыз ба?"
+},
+"We send a code to the phone of your account.": {
+"ru": "Мы отправим код на телефон вашего аккаунта.",
+"kk": "Біз кодты аккаунтыңыздың телефонына жібереміз."
+},
+"Set new password and log in": {
+"ru": "Сохранить новый пароль и войти",
+"kk": "Жаңа құпия сөзді сақтап, кіру"
+},
+"Changed your phone number? Do not sign up again: log in with your old number and change it in your account.": {
+"ru": "Сменили номер телефона? Не регистрируйтесь заново: войдите со старым номером и смените его в кабинете.",
+"kk": "Телефон нөміріңізді ауыстырдыңыз ба? Қайта тіркелмеңіз: ескі нөміріңізбен кіріп, оны жеке кабинетте ауыстырыңыз."
+},
+"Change phone number": {
+"ru": "Сменить номер",
+"kk": "Нөмірді ауыстыру"
+},
+"Change my phone number": {
+"ru": "Сменить мой номер телефона",
+"kk": "Телефон нөмірімді ауыстыру"
+},
+"Your points and history stay. We send a code to the NEW number to check that it is yours.": {
+"ru": "Баллы и история сохранятся. Мы отправим код на НОВЫЙ номер, чтобы проверить, что он ваш.",
+"kk": "Баллдар мен тарих сақталады. Нөмір сіздікі екенін тексеру үшін кодты ЖАҢА нөмірге жібереміз."
+},
+"New phone number": {
+"ru": "Новый номер телефона",
+"kk": "Жаңа телефон нөмірі"
+},
+"Confirm new number": {
+"ru": "Подтвердить новый номер",
+"kk": "Жаңа нөмірді растау"
+},
+"Phone number changed": {
+"ru": "Номер изменён",
+"kk": "Нөмір ауыстырылды"
+},
+"Log in with this number from now on.": {
+"ru": "Теперь входите с этим номером.",
+"kk": "Енді осы нөмірмен кіріңіз."
+},
+"New passwords do not match": {
+"ru": "Новые пароли не совпадают",
+"kk": "Жаңа құпия сөздер сәйкес келмейді"
+},
+"SMS sent to": {
+"ru": "SMS отправлено на",
+"kk": "SMS жіберілді:"
+},
+"Demo SMS code": {
+"ru": "Демо-код SMS",
+"kk": "Демо SMS коды"
+},
+"Check your phone messages": {
+"ru": "Проверьте сообщения на телефоне",
+"kk": "Телефондағы хабарламаларды тексеріңіз"
 }
 };
 let LANG = "en";
@@ -601,7 +736,7 @@ function setLang(l){ LANG = ["en","ru","kk"].includes(l) ? l : "en"; try{ localS
 async function searchCustomers(){
   try{
     const rows = await api("/api/customers/search?q="+encodeURIComponent($("csearch").value.trim()));
-    $("cres").innerHTML = rows.length ? rows.map(r => `<button type="button" class="secondary" style="margin:4px 4px 0 0" data-phone="${esc(r.phone)}">${esc(r.full_name)} - ${esc(r.phone)}</button>`).join("")
+    $("cres").innerHTML = rows.length ? rows.map(r => `<button type="button" class="secondary" style="margin:4px 4px 0 0" data-phone="${esc(r.phone)}">${esc(r.full_name)} - ${esc(r.phone)} (ID ${r.customer_id})</button>`).join("")
                                       : `<div class="msg">${esc(t("No customers found"))}</div>`;
     $("cres").querySelectorAll("button[data-phone]").forEach(b => b.onclick = () => { $("phone").value = b.dataset.phone; $("cres").innerHTML = ""; findCustomer(); });
   }catch(e){ show("cres", esc(e.message), true); }
@@ -613,7 +748,21 @@ async function mergeCustomers(){
     const r = await api("/api/admin/merge-customers",{method:"POST",body:JSON.stringify({source_id:$("mgSrc").value,target_id:$("mgTgt").value})});
     show("mgMsg", `${esc(t("Customers merged"))}: <b>${esc(r.customer.full_name)}</b> (ID ${r.customer.customer_id}), ${r.customer.loyalty_points} pts`);
     $("mgSrc").value = $("mgTgt").value = "";
+    if($("dupOut").innerHTML) loadDuplicates();
   }catch(e){ show("mgMsg", esc(e.message), true); }
+}
+async function loadDuplicates(){
+  try{
+    const rows = await api("/api/admin/duplicates");
+    if(!rows.length) return show("dupOut", esc(t("No possible duplicates")));
+    $("dupOut").innerHTML = `<small>${esc(t("Same name or same e-mail. Check with the customer first: two different people can have the same name."))}</small>`
+      + "<div class='table-wrap'><table><tr>" + ["Keep","Duplicate","Why",""].map(h => `<th>${esc(t(h))}</th>`).join("") + "</tr>"
+      + rows.map(r => `<tr><td>${esc(r.full_name)} (ID ${r.keep_id})<br><small>${esc(r.old_phone)}, ${r.keep_points} pts</small></td>
+          <td>${esc(r.duplicate_name)} (ID ${r.duplicate_id})<br><small>${esc(r.new_phone)}, ${r.duplicate_points} pts</small></td>
+          <td><small>${esc(t(r.reason))}</small></td>
+          <td><button class="secondary" onclick="$('mgSrc').value=${r.duplicate_id}; $('mgTgt').value=${r.keep_id}; $('mgSrc').focus()">${esc(t("Select"))}</button></td></tr>`).join("")
+      + "</table></div>";
+  }catch(e){ show("dupOut", esc(e.message), true); }
 }
 async function logout(){ await api("/api/logout",{method:"POST",body:"{}"}); location.reload(); }
 let allProducts = [], qty = {};     // allProducts: full list (prices for the total); products: what the search shows; qty: chosen quantities
@@ -657,7 +806,7 @@ async function findCustomer(clear=true){
   customer = null; $("hist").innerHTML = ""; if(clear) show("payMsg","");
   try{ const c = await api("/api/customer?phone="+encodeURIComponent($("phone").value.trim())); customer = c;
     recalc(); loadHistory(c.customer_id);
-    show("custMsg", `<b>${esc(c.full_name)}</b> - ${esc(c.phone)} - loyalty points: <b>${c.loyalty_points}</b>`+(c.email?` - ${esc(c.email)}`:"")); }
+    show("custMsg", `<b>${esc(c.full_name)}</b> (ID ${c.customer_id}) - ${esc(c.phone)} - loyalty points: <b>${c.loyalty_points}</b>`+(c.email?` - ${esc(c.email)}`:"")); }
   catch(e){ show("custMsg", esc(e.message), true); recalc(); }
 }
 function toggleNewCust(){ $("ncBox").classList.toggle("hidden"); show("ncMsg",""); }
@@ -846,6 +995,29 @@ async function startClient(u){
   $("clRulesBanner").innerHTML = `<b>Loyalty program rules:</b> Earn <b>${earnPct}% cashback</b> in points on money paid (1 point = $${ptVal.toFixed(2)}). You can pay up to <b>${maxPct}%</b> of any purchase using your bonus points (max ${rInfo.max_earn_per_purchase} points earned per receipt).`;
 }
 
+function smsBadge(id, r){
+  const extra = r.demo_code ? ` &middot; ${esc(t("Demo SMS code"))}: <b>${esc(r.demo_code)}</b>` : ` &middot; ${esc(t("Check your phone messages"))}`;
+  $(id).innerHTML = `<div class="sms-badge">${esc(t("SMS sent to"))} <b>${esc(r.phone)}</b>${extra}</div>`;
+}
+async function forgotSms(){
+  try{ smsBadge("fpSmsStatus", await api("/api/client/forgot/send-sms",{method:"POST",body:JSON.stringify({phone:$("fpPhone").value})})); $("fpCode").focus(); }
+  catch(e){ $("fpSmsStatus").innerHTML = `<div class="sms-badge err">${esc(e.message)}</div>`; }
+}
+async function forgotReset(){
+  if($("fpPw").value !== $("fpPw2").value) return show("fpMsg", esc(t("New passwords do not match")), true);
+  try{ start(await api("/api/client/forgot/reset",{method:"POST",body:JSON.stringify({phone:$("fpPhone").value, sms_code:$("fpCode").value.trim(), new_password:$("fpPw").value})})); }
+  catch(e){ show("fpMsg", esc(e.message), true); }
+}
+async function changePhoneSms(){
+  try{ smsBadge("chSmsStatus", await api("/api/client/phone/send-sms",{method:"POST",body:JSON.stringify({new_phone:$("chPhone").value})})); $("chCode").focus(); }
+  catch(e){ $("chSmsStatus").innerHTML = `<div class="sms-badge err">${esc(e.message)}</div>`; }
+}
+async function changePhone(){
+  try{ const r = await api("/api/client/phone",{method:"POST",body:JSON.stringify({new_phone:$("chPhone").value, sms_code:$("chCode").value.trim()})});
+    show("chMsg", `${esc(t("Phone number changed"))}: <b>${esc(r.phone)}</b>. ${esc(t("Log in with this number from now on."))}`);
+    $("chPhone").value = $("chCode").value = ""; $("chSmsStatus").innerHTML = ""; }
+  catch(e){ show("chMsg", esc(e.message), true); }
+}
 async function clientChangePw(){
   if($("cnp").value !== $("cnp2").value) return show("clPwMsg","New passwords do not match",true);
   try{ await api("/api/client/password",{method:"POST",body:JSON.stringify({current_password:$("ccp").value,new_password:$("cnp").value})});

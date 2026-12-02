@@ -6,8 +6,8 @@ INSERT INTO Customer (customer_id, full_name, phone, email, loyalty_points, last
 (5, 'Madina Omar', '+7 701 555 04 04', NULL, 6, '2026-11-05');   -- DUPLICATE of customer 4: she changed her phone, a new profile was made
 
 INSERT INTO Employee (employee_id, full_name, role, username, password_hash) VALUES 
-(1, 'Aknur K.', 'Employee', 'aknur', 'hash1'),
-(2, 'Daniyar S.', 'Manager', 'daniyar', 'hash2');
+(1, 'Aruzhan K.', 'Employee', 'aruzhan', 'set-by-app'),
+(2, 'Daniyar S.', 'Manager', 'daniyar', 'set-by-app');
 
 INSERT INTO Product (product_id, product_name, category, price, stock_qty) VALUES 
 (1, 'Coffee beans 1 kg', 'Coffee', 18.00, 40),

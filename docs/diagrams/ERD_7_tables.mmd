@@ -5,19 +5,22 @@ erDiagram
     Product ||--o{ Purchase_Item : "sold as"
     Customer ||--o{ Points_Log : has
     Purchase |o--o{ Points_Log : causes
+    Customer ||--o{ Customer_Note : "is described in"
+    Employee ||--o{ Customer_Note : writes
 
     Customer {
         INTEGER customer_id PK
         VARCHAR full_name
-        VARCHAR phone UK
+        VARCHAR phone UK "+7 XXX XXX XX XX"
         VARCHAR email
-        INTEGER loyalty_points
+        INTEGER loyalty_points "CHECK >= 0"
         DATE last_updated
+        VARCHAR password_hash "NULL = no online account"
     }
     Employee {
         INTEGER employee_id PK
         VARCHAR full_name
-        VARCHAR role
+        VARCHAR role "Employee or Manager"
         VARCHAR username UK
         VARCHAR password_hash
     }
@@ -25,29 +28,37 @@ erDiagram
         INTEGER product_id PK
         VARCHAR product_name
         VARCHAR category
-        DECIMAL price
-        INTEGER stock_qty
+        DECIMAL price "CHECK > 0"
+        INTEGER stock_qty "CHECK >= 0"
     }
     Purchase {
         INTEGER purchase_id PK
         INTEGER customer_id FK
         INTEGER employee_id FK
         TIMESTAMP purchase_date
-        DECIMAL total_amount
-        VARCHAR payment_status
+        DECIMAL total_amount "CHECK > 0"
+        VARCHAR payment_status "approved or declined"
         VARCHAR payment_ref
+        DECIMAL discount_amount "CHECK >= 0"
     }
     Purchase_Item {
         INTEGER purchase_id PK, FK
         INTEGER product_id PK, FK
-        INTEGER quantity
-        DECIMAL unit_price
+        INTEGER quantity "CHECK > 0"
+        DECIMAL unit_price "CHECK > 0"
     }
     Points_Log {
         INTEGER log_id PK
         INTEGER customer_id FK
         INTEGER purchase_id FK "nullable"
-        INTEGER points_change
-        VARCHAR reason
+        INTEGER points_change "CHECK <> 0"
+        VARCHAR reason "opening, earned, spent, correction"
+        TIMESTAMP created_at
+    }
+    Customer_Note {
+        INTEGER note_id PK
+        INTEGER customer_id FK
+        INTEGER employee_id FK
+        VARCHAR note_text "not empty"
         TIMESTAMP created_at
     }

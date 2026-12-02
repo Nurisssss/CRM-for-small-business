@@ -5,7 +5,8 @@ CREATE TABLE Customer (
   phone          VARCHAR(16)   NOT NULL UNIQUE CHECK (phone GLOB '+7 [0-9][0-9][0-9] [0-9][0-9][0-9] [0-9][0-9] [0-9][0-9]'),
   email          VARCHAR(100),
   loyalty_points INTEGER      NOT NULL DEFAULT 0 CHECK (loyalty_points >= 0),
-  last_updated   DATE         NOT NULL
+  last_updated   DATE         NOT NULL,
+  password_hash  VARCHAR(255)
 );
 CREATE TABLE Employee (
   employee_id   INTEGER PRIMARY KEY,
@@ -28,7 +29,8 @@ CREATE TABLE Purchase (
   purchase_date  TIMESTAMP     NOT NULL,
   total_amount   DECIMAL(10,2) NOT NULL CHECK (total_amount > 0),
   payment_status VARCHAR(10)   NOT NULL CHECK (payment_status IN ('approved','declined')),
-  payment_ref    VARCHAR(30)
+  payment_ref    VARCHAR(30),
+  discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0)
 );
 CREATE TABLE Purchase_Item (
   purchase_id INTEGER       NOT NULL REFERENCES Purchase(purchase_id),
@@ -37,8 +39,7 @@ CREATE TABLE Purchase_Item (
   unit_price  DECIMAL(10,2) NOT NULL CHECK (unit_price > 0),
   PRIMARY KEY (purchase_id, product_id)
 );
--- Points ledger (Week 11): every change of loyalty_points is one row. The newer app.py creates the same table.
--- Needed by merge_customers.sql (the history moves to the kept profile) and by check.sql CHECK 2.
+-- Points ledger: every change of loyalty_points is one row (check.sql CHECK 2).
 CREATE TABLE Points_Log (
   log_id        INTEGER PRIMARY KEY,
   customer_id   INTEGER      NOT NULL REFERENCES Customer(customer_id),
@@ -55,10 +56,12 @@ CREATE TABLE Customer_Note (
   created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-
--- Shows three rows
-SELECT * FROM Customer_Note; 
-
-
--- still three rows
-SELECT COUNT(*) FROM Customer_Note;
+CREATE INDEX idx_purchase_customer   ON Purchase(customer_id);
+CREATE INDEX idx_purchase_employee   ON Purchase(employee_id);
+CREATE INDEX idx_purchase_date       ON Purchase(purchase_date);
+CREATE INDEX idx_item_product        ON Purchase_Item(product_id);
+CREATE INDEX idx_points_customer     ON Points_Log(customer_id);
+CREATE INDEX idx_points_purchase     ON Points_Log(purchase_id);
+CREATE INDEX idx_note_customer       ON Customer_Note(customer_id);
+CREATE INDEX idx_customer_name       ON Customer(full_name);
+CREATE INDEX idx_customer_email      ON Customer(email);
