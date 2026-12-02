@@ -316,3 +316,41 @@ tbody tr:hover { background: #fafbfc; }
   color: var(--muted);
   margin-top: 12px;
 }
+
+/* Product filtering & manager add product (Almas) */
+.prod-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.prod-filter-bar input,
+.prod-filter-bar select,
+.prod-filter-bar button {
+  margin: 0;
+}
+.checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.checkbox-label input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+.prod-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.prod-add-row input,
+.prod-add-row button {
+  margin: 0;
+}
+.prod-add-row input.num-input {
+  width: 130px;
+}

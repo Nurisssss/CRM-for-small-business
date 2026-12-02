@@ -635,18 +635,98 @@ def client_reset_password(data):
 
 
 
-def list_products(search=None):
-    """All products, or only those whose name or category contains `search` (case-insensitive)."""
+def _product_has_category(db):
+    cols = [r["name"] for r in db.execute("PRAGMA table_info(Product)")]
+    return "category" in cols
+
+def list_products(search=None, category=None, in_stock_only=False):
     db = connect()
-    search = (search or "").strip()[:50]
-    if search:
-        like = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        cur = db.execute("SELECT product_id, product_name, price, stock_qty FROM Product "
-                         "WHERE product_name LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\' ORDER BY product_id", (like, like))
-    else:
-        cur = db.execute("SELECT product_id, product_name, price, stock_qty FROM Product ORDER BY product_id")
-    rows = [dict(r) for r in cur]
-    db.close(); return rows
+    try:
+        has_cat = _product_has_category(db)
+        select_cols = "product_id, product_name, category, price, stock_qty" if has_cat else "product_id, product_name, '' AS category, price, stock_qty"
+        clauses = []
+        params = []
+
+        search = (search or "").strip()[:50]
+        if search:
+            like = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            if has_cat:
+                clauses.append("(product_name LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\')")
+                params.extend([like, like])
+            else:
+                clauses.append("product_name LIKE ? ESCAPE '\\'")
+                params.append(like)
+
+        category = (category or "").strip()[:50]
+        if category and has_cat:
+            clauses.append("LOWER(COALESCE(category, '')) = LOWER(?)")
+            params.append(category)
+
+        if in_stock_only:
+            clauses.append("stock_qty > 0")
+
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        sql = f"SELECT {select_cols} FROM Product {where} ORDER BY product_id"
+        return [dict(r) for r in db.execute(sql, params)]
+    finally:
+        db.close()
+
+def create_product(user, data):
+    require_manager(user)
+    name = str(data.get("product_name") or data.get("name") or "").strip()
+    category = str(data.get("category") or "").strip()
+    if not (2 <= len(name) <= 80):
+        raise ApiError(400, "Product name must be 2-80 characters")
+    if len(category) > 50:
+        raise ApiError(400, "Category must be at most 50 characters")
+
+    try:
+        raw_price = data.get("price")
+        if isinstance(raw_price, bool) or raw_price is None or str(raw_price).strip() == "":
+            raise ValueError
+        price = Decimal(str(raw_price))
+        if not price.is_finite() or price <= 0 or price > Decimal("1000000"):
+            raise ValueError
+        price = price.quantize(Decimal("0.01"))
+    except Exception:
+        raise ApiError(400, "Price must be a positive number")
+
+    try:
+        stock_qty = whole_number(data.get("stock_qty", 0))
+        if not (0 <= stock_qty <= 100000):
+            raise ValueError
+    except (TypeError, ValueError):
+        raise ApiError(400, "Stock quantity must be a whole number (0-100000)")
+
+    db = connect()
+    try:
+        if db.execute("SELECT 1 FROM Product WHERE LOWER(product_name) = LOWER(?)", (name,)).fetchone():
+            raise ApiError(409, f"Product '{name}' already exists")
+
+        has_cat = _product_has_category(db)
+        if has_cat:
+            cur = db.execute(
+                "INSERT INTO Product (product_name, category, price, stock_qty) VALUES (?,?,?,?)",
+                (name, category or None, float(price), stock_qty)
+            )
+            row = db.execute(
+                "SELECT product_id, product_name, category, price, stock_qty FROM Product WHERE product_id=?",
+                (cur.lastrowid,)
+            ).fetchone()
+        else:
+            cur = db.execute(
+                "INSERT INTO Product (product_name, price, stock_qty) VALUES (?,?,?)",
+                (name, float(price), stock_qty)
+            )
+            row = db.execute(
+                "SELECT product_id, product_name, '' AS category, price, stock_qty FROM Product WHERE product_id=?",
+                (cur.lastrowid,)
+            ).fetchone()
+        return dict(row)
+    except sqlite3.IntegrityError:
+        raise ApiError(409, f"Product '{name}' already exists")
+    finally:
+        db.close()
 
 def search_customers(user, text):
     """Staff search by part of the name or phone (min 2 characters). Never returns e-mail or password hash."""
@@ -1163,7 +1243,10 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET" and u.path == "/api/users": return self._send(200, list_users(user))
             if method == "GET" and u.path == "/api/customer": return self._send(200, find_customer(user, q.get("phone")))
             if method == "POST" and u.path in ("/api/customer", "/api/customer/register"): return self._send(201, create_customer(user, self._body()))
-            if method == "GET" and u.path == "/api/products": return self._send(200, list_products(q.get("q")))
+            if method == "GET" and u.path == "/api/products":
+                return self._send(200, list_products(q.get("q"), q.get("category"), q.get("in_stock") == "1"))
+            if method == "POST" and u.path == "/api/products":
+                return self._send(201, create_product(user, self._body()))
             if method == "GET" and u.path == "/api/customers/search": return self._send(200, search_customers(user, q.get("q")))
             if method == "GET" and u.path == "/api/rules": return self._send(200, points_rules())
             if method == "GET" and u.path == "/api/points-log": return self._send(200, points_history(q.get("customer_id")))

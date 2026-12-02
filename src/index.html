@@ -193,8 +193,17 @@
   </div>
 
   <div class="box"><h2><span class="step">2</span> Add products</h2>
-    <p style="margin:0 0 8px"><input id="psearch" size="22" placeholder="Search products" oninput="loadProducts()"></p>
-    <div class="table-wrap"><table><thead><tr><th>Product</th><th>Price ($)</th><th>In stock</th><th>Quantity</th></tr></thead><tbody id="prod"></tbody></table></div>
+    <div class="prod-filter-bar">
+      <input id="psearch" size="22" placeholder="Search products" oninput="loadProducts()">
+      <select id="pcat" onchange="loadProducts()">
+        <option value="">All categories</option>
+      </select>
+      <label class="checkbox-label">
+        <input id="pstock" type="checkbox" onchange="loadProducts()"> In stock only
+      </label>
+      <button type="button" class="secondary" onclick="resetProductFilters()">Reset</button>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Price ($)</th><th>In stock</th><th>Quantity</th></tr></thead><tbody id="prod"></tbody></table></div>
     <p class="total">Total $<span id="total">0.00</span></p>
     <p style="margin:10px 0 0">Use bonus points <input id="usePts" type="number" min="0" value="0" oninput="recalc()" style="width:110px"> <small id="ptsHint">(find the customer first)</small></p>
     <p class="total">To pay in money $<span id="toPay">0.00</span></p>
@@ -226,6 +235,17 @@
     <button onclick="addUser()">Add user</button> <button class="secondary" onclick="listUsers()">Show all users</button>
     <div id="usrMsg"></div><div id="usrOut"></div>
   </div>
+
+  <div id="prdMgr" class="box hidden"><h2>Manager: add product</h2>
+    <div class="prod-add-row">
+      <input id="pn" placeholder="Product name" autocomplete="off">
+      <input id="pc" placeholder="Category (optional)" autocomplete="off">
+      <input id="pp" class="num-input" type="number" step="0.01" min="0.01" placeholder="Price ($)">
+      <input id="ps" class="num-input" type="number" min="0" step="1" placeholder="Stock qty">
+      <button onclick="addProduct()">Add product</button>
+    </div>
+    <div id="prdMsg"></div>
+  </div>
 </div>
 
 <script>
@@ -251,7 +271,8 @@ async function start(u){
   if(u.role === "Client") return startClient(u);
   ["loginBox","clLoginBox","clRegBox","authSwitch"].forEach(id=>$(id).classList.add("hidden")); $("app").classList.remove("hidden");
   $("who").innerHTML = `${esc(t("Logged in as"))} <b>${esc(u.name)}</b> (${esc(u.role)})`;
-  $("mgr").classList.toggle("hidden", u.role !== "Manager"); $("usr").classList.toggle("hidden", u.role !== "Manager"); $("mrg").classList.toggle("hidden", u.role !== "Manager");
+  const isMgr = u.role === "Manager";
+  $("mgr").classList.toggle("hidden", !isMgr); $("usr").classList.toggle("hidden", !isMgr); $("mrg").classList.toggle("hidden", !isMgr); $("prdMgr").classList.toggle("hidden", !isMgr);
   await refreshProducts();
   try { rules = await api("/api/rules"); } catch(e) { rules = null; }   // points rules from the server
   drawProducts();
@@ -714,6 +735,42 @@ const TR = {
 "Check your phone messages": {
 "ru": "Проверьте сообщения на телефоне",
 "kk": "Телефондағы хабарламаларды тексеріңіз"
+},
+"Manager: add product": {
+"ru": "Менеджер: добавить товар",
+"kk": "Менеджер: тауар қосу"
+},
+"Product name": {
+"ru": "Название товара",
+"kk": "Тауар атауы"
+},
+"Category (optional)": {
+"ru": "Категория (необязательно)",
+"kk": "Санат (міндетті емес)"
+},
+"Stock qty": {
+"ru": "Остаток",
+"kk": "Қоймадағы саны"
+},
+"Add product": {
+"ru": "Добавить товар",
+"kk": "Тауар қосу"
+},
+"Category": {
+"ru": "Категория",
+"kk": "Санат"
+},
+"All categories": {
+"ru": "Все категории",
+"kk": "Барлық санаттар"
+},
+"In stock only": {
+"ru": "Только в наличии",
+"kk": "Тек қоймада бар"
+},
+"Reset": {
+"ru": "Сбросить",
+"kk": "Қалпына келтіру"
 }
 };
 let LANG = "en";
@@ -766,18 +823,62 @@ async function loadDuplicates(){
 }
 async function logout(){ await api("/api/logout",{method:"POST",body:"{}"}); location.reload(); }
 let allProducts = [], qty = {};     // allProducts: full list (prices for the total); products: what the search shows; qty: chosen quantities
-async function refreshProducts(){ allProducts = await api("/api/products"); await loadProducts(); }
+function fillCategoryFilter(){
+  const sel = $("pcat");
+  if(!sel) return;
+  const current = sel.value;
+  const cats = [...new Set(allProducts.map(p => (p.category || "").trim()).filter(Boolean))].sort();
+  sel.innerHTML = `<option value="">${esc(t("All categories"))}</option>` +
+    cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  if(cats.includes(current)) sel.value = current;
+}
+async function refreshProducts(){
+  allProducts = await api("/api/products");
+  fillCategoryFilter();
+  await loadProducts();
+}
 async function loadProducts(){
+  const params = new URLSearchParams();
   const q = $("psearch") ? $("psearch").value.trim() : "";
-  products = q ? await api("/api/products?q="+encodeURIComponent(q)) : allProducts;
+  const cat = $("pcat") ? $("pcat").value.trim() : "";
+  const inStock = $("pstock") && $("pstock").checked;
+  if(q) params.set("q", q);
+  if(cat) params.set("category", cat);
+  if(inStock) params.set("in_stock", "1");
+  const qs = params.toString();
+  products = qs ? await api("/api/products?" + qs) : allProducts;
   drawProducts();
+}
+function resetProductFilters(){
+  if($("psearch")) $("psearch").value = "";
+  if($("pcat")) $("pcat").value = "";
+  if($("pstock")) $("pstock").checked = false;
+  loadProducts();
 }
 function setQty(id, v){ qty[id] = Math.max(0, parseInt(v||"0",10) || 0); recalc(); }
 function drawProducts(){
-  $("prod").innerHTML = products.length ? products.map(p => `<tr><td>${esc(p.product_name)}</td><td>${p.price.toFixed(2)}</td><td>${p.stock_qty}</td>
+  $("prod").innerHTML = products.length ? products.map(p => `<tr><td>${esc(p.product_name)}</td><td>${esc(p.category || "-")}</td><td>${p.price.toFixed(2)}</td><td>${p.stock_qty}</td>
     <td><input type="number" min="0" max="100" value="${qty[p.product_id]||0}" data-id="${p.product_id}" oninput="setQty(${p.product_id}, this.value)"></td></tr>`).join("")
-    : `<tr><td colspan="4">${esc(t("No products found"))}</td></tr>`;
+    : `<tr><td colspan="5">${esc(t("No products found"))}</td></tr>`;
   recalc();
+}
+async function addProduct(){
+  try{
+    const p = await api("/api/products", {
+      method: "POST",
+      body: JSON.stringify({
+        product_name: $("pn").value,
+        category: $("pc").value,
+        price: $("pp").value,
+        stock_qty: $("ps").value === "" ? 0 : $("ps").value
+      })
+    });
+    show("prdMsg", `Product <b>${esc(p.product_name)}</b> ($${p.price.toFixed(2)}, stock: ${p.stock_qty}) added`);
+    $("pn").value = $("pc").value = $("pp").value = $("ps").value = "";
+    await refreshProducts();
+  }catch(e){
+    show("prdMsg", esc(e.message), true);
+  }
 }
 function items(){ return Object.keys(qty).map(id=>({product_id:+id, quantity:qty[id]})).filter(x=>x.quantity>0); }
 function recalc(){ // display only - the server calculates the real total, the real limit and the real points
