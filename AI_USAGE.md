@@ -21,4 +21,4 @@ Each member writes 1-2 lines here about their own AI use (tool, task, what they 
 - Almas: *(write here)*
 - Aknur: *(write here)*
 - Akbota: *(write here)*
-- Inkar: *(write here)*
+- Inkar: - I used Claude to review the database and the merge/backup code, find problems and write tests. With its help I fixed the merge (the online account is kept), added "Find possible duplicates", the merge note, phone change and "Forgot password" for clients, indexes, and an automatic backup (on start, every 24 hours, before every merge). I ran all tests myself (tests/test_merge.py, tests/test_backup.py, tests/test_phone_and_password.py), checked merge and restore on the website, and checked the data with seed/check.sql.
