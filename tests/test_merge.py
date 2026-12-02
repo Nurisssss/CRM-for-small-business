@@ -95,6 +95,12 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT phone, password_hash FROM Customer WHERE customer_id=4").fetchone(),
                          ("+7 701 555 04 04", "salt$hash"))
 
+    def test_15_old_profile_into_new_keeps_the_new_phone(self):
+        run_merge(self.db, 4, 5)
+        self.assertEqual(self.db.execute("SELECT phone FROM Customer WHERE customer_id=5").fetchone()[0], "+7 701 555 04 04")
+        note = self.db.execute("SELECT note_text FROM Customer_Note WHERE customer_id=5 ORDER BY note_id DESC").fetchone()[0]
+        self.assertIn("Phone not changed", note)
+
 
 class AppMergeTests(unittest.TestCase):
     def setUp(self):
@@ -130,6 +136,12 @@ class AppMergeTests(unittest.TestCase):
         sid, _ = self.app._client_session(5, "Madina Omar", "+7 701 555 04 04")
         self.app.merge_customers(self.mgr, {"source_id": 5, "target_id": 4})
         self.assertNotIn(sid, self.app.SESSIONS)
+
+    def test_16_old_profile_into_new_note_says_phone_not_changed(self):
+        self.app.merge_customers(self.mgr, {"source_id": 4, "target_id": 5})
+        self.assertEqual(self.q("SELECT phone FROM Customer WHERE customer_id=5")[0][0], "+7 701 555 04 04")
+        notes = [n[0] for n in self.q("SELECT note_text FROM Customer_Note WHERE customer_id=5")]
+        self.assertTrue(any("Merged duplicate #4" in n and "Phone not changed" in n for n in notes))
 
 
 if __name__ == "__main__":

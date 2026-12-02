@@ -1067,7 +1067,8 @@ def merge_customers(user, data):
         db.execute("UPDATE Customer SET phone=?, email=?, loyalty_points=?, last_updated=?, password_hash=? WHERE customer_id=?",
                    (new_phone, new_email, new_points, now[:10], new_password, tgt_id))
         db.execute("INSERT INTO Customer_Note (customer_id, employee_id, note_text) VALUES (?,?,?)",
-                   (tgt_id, user["employee_id"], f"Merged duplicate #{src_id} into this customer. Phone {tgt['phone']} -> {new_phone}. "
+                   (tgt_id, user["employee_id"], f"Merged duplicate #{src_id} into this customer. "
+                                                 f"{'Phone not changed' if new_phone == tgt['phone'] else 'Phone ' + tgt['phone'] + ' -> ' + new_phone}. "
                                                  f"Points added: {src['loyalty_points']}."))
         db.execute("COMMIT")
         with SEC_LOCK:
