@@ -374,6 +374,112 @@ class CrmTests(unittest.TestCase):
         self.assertEqual((s, j["error"]), (404, "Customer not found"))
         self.assertEqual(self.emp.call("GET", "/api/customer?phone=%2B7%20700%20000%2001%2002")[0], 200)   # customer 2 still there
 
+    # --- Bugs found in the end-term review + new features: discount, search, merge (Tests 57-66) ---
+    def add_row(self, sql, args):
+        db = app.connect(); cur = db.execute(sql, args); db.close(); return cur.lastrowid
+
+    def rich_customer(self, phone, points, updated="2026-11-01"):
+        """A customer with many points (for the discount rule); the points also get an 'opening' ledger row."""
+        cid = self.add_row("INSERT INTO Customer (full_name, phone, loyalty_points, last_updated) VALUES (?,?,?,?)",
+                           ("Rich Test", phone, points, updated))
+        self.add_row("INSERT INTO Points_Log (customer_id, purchase_id, points_change, reason, created_at) VALUES (?,NULL,?,'opening','2026-11-01 00:00')",
+                     (cid, points))
+        return cid
+
+    def expensive_product(self, price="5000.00"):
+        return self.add_row("INSERT INTO Product (product_name, category, price, stock_qty) VALUES ('Coffee machine', 'Equipment', ?, 10)", (price,))
+
+    def client_signup(self, phone, password="clientpass1"):
+        c = Api(self.base)
+        code = c.call("POST", "/api/client/send-sms", {"phone": phone})[1]["demo_code"]
+        s, _ = c.call("POST", "/api/client/register", {"full_name": "Web Client", "phone": phone, "email": "web@example.com",
+                                                        "password": password, "sms_code": code})
+        self.assertEqual(s, 201)
+        return c
+
+    def test_57_bug1_fractional_or_boolean_quantity_refused(self):
+        before = self.state()
+        for bad in (1.9, "2.5", True, None):
+            self.assertEqual(self.buy([{"product_id": 1, "quantity": bad}], customer_id=1)[0], 400, repr(bad))
+        self.assertEqual(self.state(), before)          # before the fix 1.9 was saved as 1 coffee
+
+    def test_58_bug1_fractional_product_id_refused(self):
+        before = self.state()
+        self.assertEqual(self.buy([{"product_id": 1.5, "quantity": 1}], customer_id=1)[0], 400)   # before the fix: product 1 was sold
+        self.assertEqual(self.state(), before)
+
+    def test_59_bug3_joined_lines_over_100_refused(self):
+        before = self.state()
+        s, j = self.buy([{"product_id": 1, "quantity": 30}, {"product_id": 1, "quantity": 80}], customer_id=1)
+        self.assertEqual(s, 400)                        # 30 + 80 = 110 > 100; before the fix the 1-100 rule was not checked again
+        self.assertIn("1-100", j["error"])
+        self.assertEqual(self.state(), before)
+
+    def test_60_bug2_merge_keeps_the_newer_phone(self):
+        old = self.add_row("INSERT INTO Customer (full_name, phone, loyalty_points, last_updated) VALUES ('Saule Old', '+7 708 100 00 01', 0, '2025-05-01')", ())
+        new = self.add_row("INSERT INTO Customer (full_name, phone, loyalty_points, last_updated) VALUES ('Saule New', '+7 708 100 00 02', 0, '2026-11-20')", ())
+        s, j = self.mgr.call("POST", "/api/admin/merge-customers", {"source_id": old, "target_id": new})   # OLD profile into the NEW one
+        self.assertEqual((s, j["customer"]["customer_id"], j["customer"]["phone"]), (200, new, "+7 708 100 00 02"))
+        self.assertEqual(self.emp.call("GET", "/api/customer?phone=%2B7%20708%20100%2000%2002")[0], 200)
+
+    def test_61_bug4_merge_keeps_the_client_account(self):
+        phone = "+7 708 200 00 01"
+        self.client_signup(phone)
+        db = app.connect(); src = db.execute("SELECT customer_id FROM Customer WHERE phone=?", (phone,)).fetchone()[0]; db.close()
+        s, j = self.mgr.call("POST", "/api/admin/merge-customers", {"source_id": src, "target_id": 3})
+        self.assertEqual((s, j["customer"]["phone"]), (200, phone))
+        self.assertNotIn("password_hash", j["customer"])
+        c = Api(self.base)                              # before the fix: 401, the client lost the account
+        self.assertEqual(c.call("POST", "/api/client/login", {"phone": phone, "password": "clientpass1"})[0], 200)
+        s, me = c.call("GET", "/api/client/me")
+        self.assertEqual((s, me["loyalty_points"]), (200, j["customer"]["loyalty_points"]))
+
+    def test_62_bug4_merge_closes_the_old_client_session(self):
+        phone = "+7 708 300 00 01"
+        c = self.client_signup(phone)
+        self.assertEqual(c.call("GET", "/api/client/me")[0], 200)
+        db = app.connect(); src = db.execute("SELECT customer_id FROM Customer WHERE phone=?", (phone,)).fetchone()[0]; db.close()
+        self.mgr.call("POST", "/api/admin/merge-customers", {"source_id": src, "target_id": 2})
+        self.assertEqual(c.call("GET", "/api/client/me")[0], 401)   # before the fix: 404 from a session of a deleted customer
+
+    def test_63_discount_purchase_saved_end_to_end(self):
+        cid = self.rich_customer("+7 708 400 00 01", 200000)          # $2,000 of points > 30 % of $5,000
+        pid = self.expensive_product()
+        s, j = self.buy([{"product_id": pid, "quantity": 1}], customer_id=cid)
+        self.assertEqual(s, 201)
+        self.assertEqual((j["total"], j["discount_amount"], j["total_after_discount"], j["amount_to_pay"]), (5000.0, 500.0, 4500.0, 4500.0))
+        self.assertEqual((j["points_earned"], j["loyalty_points"]), (5000, 205000))   # discount spends no points; earn cap 5,000
+        db = app.connect()
+        saved = db.execute("SELECT total_amount, discount_amount FROM Purchase WHERE purchase_id=?", (j["purchase_id"],)).fetchone()
+        db.close()
+        self.assertEqual(tuple(saved), (5000.0, 500.0))
+        s, checks = self.mgr.call("GET", "/api/report/checks")
+        self.assertEqual((checks["totals_mismatches"], checks["points_mismatches"]), ([], []))
+
+    def test_64_points_limit_uses_the_discounted_bill(self):
+        cid = self.rich_customer("+7 708 500 00 01", 200000)
+        pid = self.expensive_product()
+        s, j = self.buy([{"product_id": pid, "quantity": 1}], customer_id=cid, points_to_use=135001)   # 30 % of $4,500 = 135,000 points
+        self.assertEqual(s, 400)
+        self.assertIn("135000", j["error"])
+        s, j = self.buy([{"product_id": pid, "quantity": 1}], customer_id=cid, points_to_use=135000)
+        self.assertEqual((s, j["amount_to_pay"], j["points_earned"]), (201, 3150.0, 5000))      # 4500 - 1350 = 3150
+
+    def test_65_top_report_counts_money_after_discount(self):
+        cid = self.rich_customer("+7 708 600 00 01", 200000)
+        pid = self.expensive_product("6000.00")
+        s, j = self.buy([{"product_id": pid, "quantity": 1}], customer_id=cid)
+        self.assertEqual((s, j["discount_amount"]), (201, 600.0))
+        s, top = self.mgr.call("GET", "/api/report/top?month=" + app.datetime.now().strftime("%Y-%m"))
+        row = [r for r in top if r["customer_id"] == cid]
+        self.assertEqual((s, len(row), row[0]["total_spent"]), (200, 1, 5400.0))   # not 6000: the discount is not money spent
+
+    def test_66_client_cannot_use_new_search_routes(self):
+        c = self.client_signup("+7 708 700 00 01")
+        self.assertEqual(c.call("GET", "/api/customers/search?q=Aig")[0], 403)   # would show other customers' phones
+        self.assertEqual(c.call("GET", "/api/products?q=coffee")[0], 403)
+        self.assertEqual(self.emp.call("GET", "/api/customers/search?q=Aig")[0], 200)
+
 class DiscountBusinessLogicTests(unittest.TestCase):
     """Unit tests for the loyalty-discount business rule."""
 
