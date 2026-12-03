@@ -7,7 +7,7 @@
 |---|---|---|
 | `24B032039` | `Nurisssss` | Main app and security (`src/app.py`): login, roles, passwords, purchase transaction, session rules, IP lock |
 | `24B031769 ` | `ialmasss` | Staff registration, client registration with SMS verification, UI (`src/index.html`) |
-| `24B031978 ` | `aknuraru` | Database schema and demo data (`seed/`), points rule, acceptance criteria (`docs/`) |
+| `24B031978 ` | `aknuraru` | Database schema and in demo data (`seed/`) only logic about "Customer_Note", points rule, acceptance criteria (`docs/`), Executive KPI and ROI Summary, Business logic |
 | `24B031585 ` | `abduova` | Automated tests (`tests/test_app.py`) |
 | `24B031695 ` | `inkarkbtu` | Merge duplicate customers, backup/restore, their tests |
 
