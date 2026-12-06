@@ -15,7 +15,7 @@ We compared 3 real products that a small shop in Kazakhstan could use instead of
 | Data stays on the shop's own computer | No (cloud) | No (cloud) | Mostly cloud | **Yes (SQLite + automatic backups)** |
 | Interface in Kazakh / Russian / English | RU/EN, KK partly | RU/EN | RU, others partly | **EN / RU / KK** |
 
-*Competitor facts are from their public websites at the time of writing; prices and plans change, so check before the presentation.*
+*Competitor facts are from their public websites at the time of writing; prices and plans change*
 
 ### Short description
 | Competitor | What they do well | Weak points | How we are different |
