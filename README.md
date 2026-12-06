@@ -14,8 +14,8 @@
 ## What the system does
 A small shop's cashier logs in, finds a loyalty customer by phone or name, adds products (with search), optionally pays up to 30 % of the bill with bonus points,
 and the purchase is saved in ONE transaction (stock and points updated, or everything rolled back; the customer earns 3 % back in points).
-Managers also see reports, manage users and merge duplicate customers. Clients sign up with an SMS code and see their points and history.
-The interface works in **English, Russian and Kazakh are in progress**. Only the Python standard library is used.
+Managers also see reports, add/edit/delete staff users and products, and merge duplicate customers. Clients sign up with an SMS code and see their points and history.
+The interface works in **English, Russian and Kazakh** (server messages included). Only the Python standard library is used.
 
 ## How to run
 Requirements: Python 3.9+ (nothing to install).
@@ -45,30 +45,33 @@ python tests/test_client.py
 python tests/test_merge.py
 python tests/test_backup.py
 python tests/test_phone_and_password.py
+python tests/test_admin_crud.py
+python tests/test_load_50.py      # 50 requests at the same time
 ```
+184 tests in 11 files (plus the load test).
 
 ## Status of the 4 demo components
 | Component | Status | Where |
 |---|---|---|
 | 5+ functions | Works | Login/roles, customer registration, purchase transaction, points rule, reports, SMS client sign-up, merge, backup: `src/app.py` |
-| Multi-language | Works (EN / RU / KK, switcher in header) | `src/index.html` (`TR` dictionary). Server error messages are still English. |
+| Multi-language | Works (EN / RU / KK, switcher in header) | `src/index.html` (`TR` dictionary); server messages are translated too |
 | Search | Works | Products (`/api/products?q=`), customers by name or phone (`/api/customers/search?q=`), customer by phone (`/api/customer`) |
-| Admin panel | Works (manager only) | Reports, users, merge duplicate customers in the web page with "Find possible duplicates"; backup/restore by command line (`src/backup_db.py`) |
+| Admin panel | Works (manager only, Employee gets 403) | Reports; users and products with full CRUD (add, edit, delete); merge duplicate customers in the web page with "Find possible duplicates"; backup/restore by command line (`src/backup_db.py`) |
 
 ## Repository map
 | Folder | Content |
 |---|---|
 | `src/` | Code: `app.py` (server), `index.html`, `style.css`, `backup_db.py`, `show_db.py` |
-| `tests/` | 9 automated test files |
+| `tests/` | 11 automated test files + load test |
 | `seed/` | `schema.sql`, `data.sql` (demo data), `check.sql`, `merge_customers.sql`|
-| `docs/` | `aim_objectives.md`, `competitors_swot.md`, `acceptance_criteria.md`, `points_rule.md`, `diagrams/` (use-case, ER, architecture: `.mmd` source + `.png`) |
+| `docs/` | `aim_objectives.md`, `competitors_swot.md`, `acceptance_criteria.md`, `points_rule.md`, `diagrams/` (use-case: `use_case.svg` source rendered to `use_case.png`, plus `.mmd`; ER and architecture: `.mmd` + `.png`) |
 | `evidence/` | Saved test output |
 | `AI_USAGE.md` | Which AI tools we used, what for, and what we checked |
 
 ## Backup and restore
-`python src/backup_db.py backup` | `list` | `restore` (asks for YES). Backups go to `backups/` (not in Git).The app also makes a backup automatically: on start, every 24 hours and before every merge (the newest 14 are kept). 
+`python src/backup_db.py backup` | `list` | `restore` (asks for YES). Backups go to `backups/` (not in Git). The app also makes a backup automatically: on start, every 24 hours and before every merge (the newest 14 are kept). 
 
 ## Known problems / next steps
 - No HTTPS (needs a reverse proxy for real use); card terminal is simulated.
 - Real SMS providers are not tested by the team.
-- Server error messages are English only.
+- Sessions are kept in memory, so restarting the server logs everyone out.
