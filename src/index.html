@@ -231,20 +231,22 @@
 
   <div id="usr" class="box hidden"><h2>Manager: users</h2>
     <input id="an" placeholder="Full name"> <input id="au" placeholder="Username"> <input id="ap" type="password" placeholder="Password" autocomplete="new-password">
-    <select id="ar"><option>Employee</option><option>Manager</option></select>
-    <button onclick="addUser()">Add user</button> <button class="secondary" onclick="listUsers()">Show all users</button>
+    <select id="ar"><option value="Employee">Employee</option><option value="Manager">Manager</option></select>
+    <button id="usrSave" onclick="saveUser()">Add user</button> <button id="usrCancel" class="secondary hidden" onclick="cancelUserEdit();show('usrMsg','')">Cancel</button> <button class="secondary" onclick="listUsers()">Show all users</button>
     <div id="usrMsg"></div><div id="usrOut"></div>
   </div>
 
-  <div id="prdMgr" class="box hidden"><h2>Manager: add product</h2>
+  <div id="prdMgr" class="box hidden"><h2>Manager: products</h2>
     <div class="prod-add-row">
       <input id="pn" placeholder="Product name" autocomplete="off">
       <input id="pc" placeholder="Category (optional)" autocomplete="off">
       <input id="pp" class="num-input" type="number" step="0.01" min="0.01" placeholder="Price ($)">
       <input id="ps" class="num-input" type="number" min="0" step="1" placeholder="Stock qty">
-      <button onclick="addProduct()">Add product</button>
+      <button id="prdSave" onclick="saveProduct()">Add product</button>
+      <button id="prdCancel" class="secondary hidden" onclick="cancelProductEdit();show('prdMsg','')">Cancel</button>
     </div>
     <div id="prdMsg"></div>
+    <div id="prdList"></div>
   </div>
 </div>
 
@@ -771,7 +773,24 @@ const TR = {
 "Reset": {
 "ru": "Сбросить",
 "kk": "Қалпына келтіру"
-}
+},
+"Manager: products": {"ru": "Менеджер: товары", "kk": "Менеджер: тауарлар"},
+"Save changes": {"ru": "Сохранить изменения", "kk": "Өзгерістерді сақтау"},
+"Cancel": {"ru": "Отмена", "kk": "Бас тарту"},
+"Edit": {"ru": "Изменить", "kk": "Өзгерту"},
+"Delete": {"ru": "Удалить", "kk": "Жою"},
+"Role": {"ru": "Роль", "kk": "Рөлі"},
+"Employee": {"ru": "Сотрудник", "kk": "Қызметкер"},
+"Manager": {"ru": "Менеджер", "kk": "Менеджер"},
+"New password (optional)": {"ru": "Новый пароль (необязательно)", "kk": "Жаңа құпиясөз (міндетті емес)"},
+"Editing user": {"ru": "Редактирование пользователя", "kk": "Пайдаланушыны өңдеу"},
+"Editing product": {"ru": "Редактирование товара", "kk": "Тауарды өңдеу"},
+"User updated": {"ru": "Пользователь обновлён", "kk": "Пайдаланушы жаңартылды"},
+"User deleted": {"ru": "Пользователь удалён", "kk": "Пайдаланушы жойылды"},
+"Product updated": {"ru": "Товар обновлён", "kk": "Тауар жаңартылды"},
+"Product deleted": {"ru": "Товар удалён", "kk": "Тауар жойылды"},
+"Delete this user?": {"ru": "Удалить этого пользователя?", "kk": "Бұл пайдаланушыны жою керек пе?"},
+"Delete this product?": {"ru": "Удалить этот товар?", "kk": "Бұл тауарды жою керек пе?"}
 };
 let LANG = "en";
 function t(en){ return (LANG !== "en" && TR[en] && TR[en][LANG]) || en; }
@@ -784,6 +803,7 @@ function applyLang(){
     n.nodeValue = lead + t(core) + tail;
   }
   document.querySelectorAll("[placeholder]").forEach(el => { if(el.dataset.enPh === undefined) el.dataset.enPh = el.placeholder; el.placeholder = t(el.dataset.enPh); });
+  document.querySelectorAll("#ar option").forEach(o => { o.textContent = t(o.value); });   // role names; the value stays English for the server
   document.documentElement.lang = LANG;
 }
 function setLang(l){ LANG = ["en","ru","kk"].includes(l) ? l : "en"; try{ localStorage.setItem("lang", LANG); }catch(e){} applyLang(); }
@@ -834,6 +854,8 @@ function fillCategoryFilter(){
 }
 async function refreshProducts(){
   allProducts = await api("/api/products");
+  for(const id of Object.keys(qty)) if(!allProducts.some(p => p.product_id === +id)) delete qty[id];   // a deleted product leaves the cart
+  drawProductAdmin();
   fillCategoryFilter();
   await loadProducts();
 }
@@ -879,6 +901,50 @@ async function addProduct(){
   }catch(e){
     show("prdMsg", esc(e.message), true);
   }
+}
+// ---------- Manager: edit and delete products (Update / Delete of the admin panel) ----------
+let editProductId = null;
+function drawProductAdmin(){
+  if(!$("prdList")) return;
+  $("prdList").innerHTML = allProducts.length ? "<div class='table-wrap'><table><tr><th>ID</th><th>Product</th><th>Category</th><th>Price ($)</th><th>In stock</th><th></th></tr>" +
+    allProducts.map(p => `<tr><td>${p.product_id}</td><td>${esc(p.product_name)}</td><td>${esc(p.category || "-")}</td><td>${p.price.toFixed(2)}</td><td>${p.stock_qty}</td>
+      <td style="white-space:nowrap"><button class="secondary" onclick="editProduct(${p.product_id})">Edit</button> <button class="danger" onclick="deleteProduct(${p.product_id})">Delete</button></td></tr>`).join("") +
+    "</table></div>" : "";
+  applyLang();
+}
+function editProduct(id){
+  const p = allProducts.find(x => x.product_id === id); if(!p) return;
+  editProductId = id;
+  $("pn").value = p.product_name; $("pc").value = p.category || ""; $("pp").value = p.price.toFixed(2); $("ps").value = p.stock_qty;
+  $("prdSave").textContent = "Save changes"; $("prdCancel").classList.remove("hidden");
+  show("prdMsg", `${esc(t("Editing product"))} <b>${esc(p.product_name)}</b> (ID ${p.product_id})`);
+  applyLang(); $("pn").focus();
+}
+function cancelProductEdit(){
+  editProductId = null;
+  $("pn").value = $("pc").value = $("pp").value = $("ps").value = "";
+  $("prdSave").textContent = "Add product"; $("prdCancel").classList.add("hidden");
+  applyLang();
+}
+async function saveProduct(){
+  if(editProductId === null) return addProduct();
+  try{
+    const p = await api("/api/products/" + editProductId, {method:"PUT", body: JSON.stringify({
+      product_name: $("pn").value, category: $("pc").value, price: $("pp").value, stock_qty: $("ps").value === "" ? 0 : $("ps").value })});
+    cancelProductEdit();
+    show("prdMsg", `${esc(t("Product updated"))}: <b>${esc(p.product_name)}</b> ($${p.price.toFixed(2)}, ${esc(t("In stock"))}: ${p.stock_qty})`);
+    await refreshProducts();
+  }catch(e){ show("prdMsg", esc(e.message), true); }
+}
+async function deleteProduct(id){
+  const p = allProducts.find(x => x.product_id === id);
+  if(!confirm(t("Delete this product?") + " " + (p ? p.product_name : id))) return;
+  try{
+    await api("/api/products/" + id, {method:"DELETE"});
+    if(editProductId === id) cancelProductEdit();
+    show("prdMsg", `${esc(t("Product deleted"))}: <b>${esc(p ? p.product_name : id)}</b>`);
+    await refreshProducts();
+  }catch(e){ show("prdMsg", esc(e.message), true); }
 }
 function items(){ return Object.keys(qty).map(id=>({product_id:+id, quantity:qty[id]})).filter(x=>x.quantity>0); }
 function recalc(){ // display only - the server calculates the real total, the real limit and the real points
@@ -954,7 +1020,53 @@ async function addUser(){
     show("usrMsg",`User <b>${esc(r.username)}</b> (${esc(r.role)}) created`); $("an").value=$("au").value=$("ap").value=""; listUsers(); }
   catch(e){ show("usrMsg", esc(e.message), true); }
 }
-async function listUsers(){ try{ $("usrOut").innerHTML = table(await api("/api/users")); }catch(e){ show("usrMsg", esc(e.message), true); } }
+// ---------- Manager: list, edit and delete users (Read / Update / Delete of the admin panel) ----------
+let usersCache = [], editUserId = null;
+async function listUsers(){
+  try{ usersCache = await api("/api/users"); drawUsers(); }catch(e){ show("usrMsg", esc(e.message), true); }
+}
+function drawUsers(){
+  $("usrOut").innerHTML = "<div class='table-wrap'><table><tr><th>ID</th><th>Full name</th><th>Username</th><th>Role</th><th></th></tr>" +
+    usersCache.map(u => `<tr><td>${u.employee_id}</td><td>${esc(u.full_name)}</td><td>${esc(u.username)}</td><td>${esc(u.role)}</td>
+      <td style="white-space:nowrap"><button class="secondary" onclick="editUser(${u.employee_id})">Edit</button> <button class="danger" onclick="deleteUser(${u.employee_id})">Delete</button></td></tr>`).join("") +
+    "</table></div>";
+  applyLang();
+}
+function editUser(id){
+  const u = usersCache.find(x => x.employee_id === id); if(!u) return;
+  editUserId = id;
+  $("an").value = u.full_name; $("au").value = u.username; $("au").disabled = true; $("ap").value = ""; $("ar").value = u.role;
+  $("ap").dataset.enPh = "New password (optional)";
+  $("usrSave").textContent = "Save changes"; $("usrCancel").classList.remove("hidden");
+  show("usrMsg", `${esc(t("Editing user"))} <b>${esc(u.username)}</b>`);
+  applyLang(); $("an").focus();
+}
+function cancelUserEdit(){
+  editUserId = null;
+  $("an").value = $("au").value = $("ap").value = ""; $("au").disabled = false; $("ar").value = "Employee";
+  $("ap").dataset.enPh = "Password";
+  $("usrSave").textContent = "Add user"; $("usrCancel").classList.add("hidden");
+  applyLang();
+}
+async function saveUser(){
+  if(editUserId === null) return addUser();
+  try{
+    const r = await api("/api/users/" + editUserId, {method:"PUT", body: JSON.stringify({full_name:$("an").value, role:$("ar").value, password:$("ap").value})});
+    cancelUserEdit();
+    show("usrMsg", `${esc(t("User updated"))}: <b>${esc(r.username)}</b> (${esc(t(r.role))})`);
+    await listUsers();
+  }catch(e){ show("usrMsg", esc(e.message), true); }
+}
+async function deleteUser(id){
+  const u = usersCache.find(x => x.employee_id === id);
+  if(!confirm(t("Delete this user?") + " " + (u ? u.username : id))) return;
+  try{
+    await api("/api/users/" + id, {method:"DELETE"});
+    if(editUserId === id) cancelUserEdit();
+    show("usrMsg", `${esc(t("User deleted"))}: <b>${esc(u ? u.username : id)}</b>`);
+    await listUsers();
+  }catch(e){ show("usrMsg", esc(e.message), true); }
+}
 
 function toggleClient(mode){ // 'login' | 'reg' | 'off'
   ["loginBox","regBox","clLoginBox","clRegBox"].forEach(id=>$(id).classList.add("hidden"));

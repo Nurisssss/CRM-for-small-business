@@ -271,6 +271,72 @@ def list_users(user):
     rows = [dict(r) for r in db.execute("SELECT employee_id, full_name, username, role FROM Employee ORDER BY employee_id")]
     db.close(); return rows                           # password_hash is never sent to the browser
 
+def end_sessions_of_employee(employee_id, keep=None):
+    """Closes every login of one employee (after a role change, a new password or a delete). `keep` = a session that stays."""
+    with SEC_LOCK:
+        for sid in [sid for sid, s in SESSIONS.items() if s is not keep and s.get("role") != "Client" and s.get("employee_id") == employee_id]:
+            del SESSIONS[sid]
+
+def _manager_count(db):
+    return db.execute("SELECT COUNT(*) FROM Employee WHERE role='Manager'").fetchone()[0]
+
+def update_user(user, employee_id, data):
+    """Manager only: change the full name and the role of a user, and optionally set a new password.
+    The username stays the same. You cannot change your own role, and the shop always keeps at least one Manager."""
+    require_manager(user)
+    name = str(data.get("full_name", "")).strip()
+    role = data.get("role", "")
+    password = data.get("password") or ""
+    if not (2 <= len(name) <= 80):
+        raise ApiError(400, "Full name must be 2-80 characters")
+    if role not in ("Employee", "Manager"):
+        raise ApiError(400, "role must be 'Employee' or 'Manager'")
+    if password:
+        validate_password(password)
+    db = connect()
+    try:
+        row = db.execute("SELECT role FROM Employee WHERE employee_id=?", (employee_id,)).fetchone()
+        if not row:
+            raise ApiError(404, "User not found")
+        if employee_id == user["employee_id"] and role != row["role"]:
+            raise ApiError(400, "You cannot change your own role")
+        if row["role"] == "Manager" and role != "Manager" and _manager_count(db) <= 1:
+            raise ApiError(409, "The shop must keep at least one Manager")
+        db.execute("UPDATE Employee SET full_name=?, role=? WHERE employee_id=?", (name, role, employee_id))
+        if password:
+            db.execute("UPDATE Employee SET password_hash=? WHERE employee_id=?", (hash_pw(password), employee_id))
+        if password or role != row["role"]:
+            end_sessions_of_employee(employee_id, keep=user)   # they log in again with the new role / password
+        if employee_id == user["employee_id"]:
+            user["name"] = name
+        out = db.execute("SELECT employee_id, full_name, username, role FROM Employee WHERE employee_id=?", (employee_id,)).fetchone()
+        return dict(out)
+    finally:
+        db.close()
+
+def delete_user(user, employee_id):
+    """Manager only: delete a user who has no purchases and no notes (the history must keep who served the customer).
+    You cannot delete yourself; the last Manager cannot be deleted."""
+    require_manager(user)
+    if employee_id == user["employee_id"]:
+        raise ApiError(400, "You cannot delete your own account")
+    db = connect()
+    try:
+        row = db.execute("SELECT username, role FROM Employee WHERE employee_id=?", (employee_id,)).fetchone()
+        if not row:
+            raise ApiError(404, "User not found")
+        if row["role"] == "Manager" and _manager_count(db) <= 1:
+            raise ApiError(409, "The shop must keep at least one Manager")
+        used = (db.execute("SELECT 1 FROM Purchase WHERE employee_id=?", (employee_id,)).fetchone() or
+                db.execute("SELECT 1 FROM Customer_Note WHERE employee_id=?", (employee_id,)).fetchone())
+        if used:
+            raise ApiError(409, "This user has purchases or notes in the history and cannot be deleted")
+        db.execute("DELETE FROM Employee WHERE employee_id=?", (employee_id,))
+        end_sessions_of_employee(employee_id)
+        return {"ok": True, "employee_id": employee_id, "username": row["username"]}
+    finally:
+        db.close()
+
 def change_password(user, data):
     old, new = data.get("current_password", ""), data.get("new_password", "")
     validate_password(new)
@@ -671,8 +737,8 @@ def list_products(search=None, category=None, in_stock_only=False):
     finally:
         db.close()
 
-def create_product(user, data):
-    require_manager(user)
+def _product_fields(data):
+    """Checks the product form (used by create and by update). Returns name, category, price, stock_qty."""
     name = str(data.get("product_name") or data.get("name") or "").strip()
     category = str(data.get("category") or "").strip()
     if not (2 <= len(name) <= 80):
@@ -697,6 +763,11 @@ def create_product(user, data):
             raise ValueError
     except (TypeError, ValueError):
         raise ApiError(400, "Stock quantity must be a whole number (0-100000)")
+    return name, category, price, stock_qty
+
+def create_product(user, data):
+    require_manager(user)
+    name, category, price, stock_qty = _product_fields(data)
 
     db = connect()
     try:
@@ -725,6 +796,45 @@ def create_product(user, data):
         return dict(row)
     except sqlite3.IntegrityError:
         raise ApiError(409, f"Product '{name}' already exists")
+    finally:
+        db.close()
+
+def update_product(user, product_id, data):
+    """Manager only: change name, category, price and stock of one product.
+    Old purchases keep their own unit_price in Purchase_Item, so a new price never changes the history."""
+    require_manager(user)
+    name, category, price, stock_qty = _product_fields(data)
+    db = connect()
+    try:
+        if not db.execute("SELECT 1 FROM Product WHERE product_id=?", (product_id,)).fetchone():
+            raise ApiError(404, "Product not found")
+        if db.execute("SELECT 1 FROM Product WHERE LOWER(product_name) = LOWER(?) AND product_id <> ?", (name, product_id)).fetchone():
+            raise ApiError(409, f"Product '{name}' already exists")
+        if _product_has_category(db):
+            db.execute("UPDATE Product SET product_name=?, category=?, price=?, stock_qty=? WHERE product_id=?",
+                       (name, category or None, float(price), stock_qty, product_id))
+            row = db.execute("SELECT product_id, product_name, category, price, stock_qty FROM Product WHERE product_id=?", (product_id,)).fetchone()
+        else:
+            db.execute("UPDATE Product SET product_name=?, price=?, stock_qty=? WHERE product_id=?",
+                       (name, float(price), stock_qty, product_id))
+            row = db.execute("SELECT product_id, product_name, '' AS category, price, stock_qty FROM Product WHERE product_id=?", (product_id,)).fetchone()
+        return dict(row)
+    finally:
+        db.close()
+
+def delete_product(user, product_id):
+    """Manager only: delete a product that was never sold.
+    A product that is in a purchase cannot be deleted (the purchase history must stay complete): set its stock to 0 instead."""
+    require_manager(user)
+    db = connect()
+    try:
+        row = db.execute("SELECT product_name FROM Product WHERE product_id=?", (product_id,)).fetchone()
+        if not row:
+            raise ApiError(404, "Product not found")
+        if db.execute("SELECT 1 FROM Purchase_Item WHERE product_id=?", (product_id,)).fetchone():
+            raise ApiError(409, "This product is in old purchases and cannot be deleted. Set its stock to 0 instead")
+        db.execute("DELETE FROM Product WHERE product_id=?", (product_id,))
+        return {"ok": True, "product_id": product_id, "product_name": row["product_name"]}
     finally:
         db.close()
 
@@ -1241,6 +1351,12 @@ class Handler(BaseHTTPRequestHandler):
             if method == "POST" and u.path == "/api/password": return self._send(200, change_password(user, self._body()))
             if method == "POST" and u.path == "/api/users": return self._send(201, create_user(user, self._body()))
             if method == "GET" and u.path == "/api/users": return self._send(200, list_users(user))
+            m = re.fullmatch(r"/api/(users|products)/(\d{1,9})", u.path)     # one row: PUT = update, DELETE = delete
+            if m and method in ("PUT", "DELETE"):
+                row_id = int(m.group(2))
+                if m.group(1) == "users":
+                    return self._send(200, update_user(user, row_id, self._body()) if method == "PUT" else delete_user(user, row_id))
+                return self._send(200, update_product(user, row_id, self._body()) if method == "PUT" else delete_product(user, row_id))
             if method == "GET" and u.path == "/api/customer": return self._send(200, find_customer(user, q.get("phone")))
             if method == "POST" and u.path in ("/api/customer", "/api/customer/register"): return self._send(201, create_customer(user, self._body()))
             if method == "GET" and u.path == "/api/products":
@@ -1266,6 +1382,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self): self._handle("GET")
     def do_POST(self): self._handle("POST")
+    def do_PUT(self): self._handle("PUT")
+    def do_DELETE(self): self._handle("DELETE")
 
 class ThreadedServer(ThreadingHTTPServer):
     request_queue_size = 128
