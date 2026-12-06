@@ -1,10 +1,11 @@
 # Acceptance criteria, 6-step transaction and traceability (Aknur)
 
-## 1. Database: 6 tables
+## 1. Database: 7 tables
 
-See `diagrams/ERD_6_tables.png` (source: `diagrams/ERD_6_tables.mmd`). Tables of the main process:
-`Customer`, `Employee`, `Product`, `Purchase`, `Purchase_Item`, **`Points_Log`** (new in the ERD: one row for every change of a balance).
+See `diagrams/ERD_7_tables.png` (source: `diagrams/ERD_7_tables.mmd`). Tables of the main process:
+`Customer`, `Employee`, `Product`, `Purchase`, `Purchase_Item`, **`Points_Log`** (one row for every change of a balance), plus `Customer_Note` (staff notes about a customer).
 `Points_Log` links to `Customer` (many rows per customer) and optionally to `Purchase` (`purchase_id` is empty for `opening` and `correction` rows).
+`Customer_Note` links to `Customer` (the customer) and to `Employee` (who wrote the note).
 
 ## 2. The purchase transaction: 6 steps
 
