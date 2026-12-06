@@ -477,7 +477,9 @@ def _dispatch_sms(phone, text):
     return "console"
 
 def send_client_sms(data, client_ip="unknown"):
-    """Generates and sends a 6-digit SMS verification code for client registration."""
+    """Generates and sends a 6-digit SMS verification code for client registration.
+    A phone that is already a shop customer (registered by the cashier) gets a code too: with it the client opens
+    an online account for the SAME customer, so points and history stay. `existing_customer` tells the page."""
     phone = normalize_phone(data.get("phone"))
     if not phone:
         raise ApiError(400, "Phone must look like +7 700 000 01 01")
@@ -486,11 +488,11 @@ def send_client_sms(data, client_ip="unknown"):
         c = db.execute("SELECT password_hash FROM Customer WHERE phone=?", (phone,)).fetchone()
         if c and c["password_hash"]:
             raise ApiError(409, "This phone already has an account - please log in")
-        if c:
-            raise ApiError(409, "This phone is already in the shop's records - ask the cashier to open your account")
     finally:
         db.close()
-    return _send_code(phone)
+    res = _send_code(phone)
+    res["existing_customer"] = bool(c)
+    return res
 
 def _send_code(phone):
     now = _now()
@@ -551,8 +553,10 @@ def _client_session(customer_id, name, phone):
     return sid, SESSIONS[sid]
 
 def client_register(data):
-    """A new client signs up alone: full name, phone, SMS verification code, e-mail (required) and a checked password.
-    He is logged in at once after verifying the SMS code."""
+    """A client signs up alone: full name, phone, SMS verification code, e-mail (required) and a checked password.
+    He is logged in at once after verifying the SMS code.
+    If the phone already belongs to a shop customer without an online account, the account is opened for THAT customer:
+    the SMS code proves the phone is his, his points, purchases and customer ID stay, and the name from the shop is kept."""
     name = str(data.get("full_name") or "").strip()
     phone = normalize_phone(data.get("phone"))
     email = str(data.get("email") or "").strip()
@@ -564,12 +568,16 @@ def client_register(data):
     validate_password(password)
     db = connect()
     try:
-        c = db.execute("SELECT password_hash FROM Customer WHERE phone=?", (phone,)).fetchone()
+        c = db.execute("SELECT customer_id, full_name, password_hash FROM Customer WHERE phone=?", (phone,)).fetchone()
         if c and c["password_hash"]:
             raise ApiError(409, "This phone already has an account - please log in")
-        if c:
-            raise ApiError(409, "This phone is already in the shop's records - ask the cashier to open your account")
-        _verify_client_sms(phone, sms_code)
+        _verify_client_sms(phone, sms_code)            # nothing is changed without the right SMS code
+        if c:                                          # shop customer: open the online account for the same row
+            cur = db.execute("UPDATE Customer SET password_hash=?, email=?, last_updated=? WHERE customer_id=? AND password_hash IS NULL",
+                             (hash_pw(password), email, datetime.now().strftime("%Y-%m-%d"), c["customer_id"]))
+            if cur.rowcount != 1:                      # someone opened it at the same moment
+                raise ApiError(409, "This phone already has an account - please log in")
+            return _client_session(c["customer_id"], c["full_name"], phone)
         try:
             cid = db.execute("INSERT INTO Customer (full_name, phone, email, loyalty_points, last_updated, password_hash) VALUES (?,?,?,0,?,?)",
                              (name, phone, email, datetime.now().strftime("%Y-%m-%d"), hash_pw(password))).lastrowid

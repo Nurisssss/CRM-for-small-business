@@ -98,16 +98,28 @@ class ClientTests(unittest.TestCase):
 
     # --- phone already known by the shop: no takeover from the web page ---
     def test_11_shop_customer_cannot_be_taken_over(self):
-        _, s_sms, j_sms = self.send_sms("+7 700 000 01 02")
-        self.assertEqual(s_sms, 409); self.assertIn("cashier", j_sms["error"])
+        # without the SMS code that went to the customer's own phone nobody can open the account
         _, s, j = self.signup(request_sms=False, sms_code="123456", phone="+7 700 000 01 02", password="hackerpass1")
-        self.assertEqual(s, 409); self.assertIn("cashier", j["error"])
+        self.assertEqual(s, 400, j)                                   # no code was requested for this phone
+        _, s_sms, j_sms = self.send_sms("+7 700 000 01 02")
+        self.assertEqual(s_sms, 200); self.assertTrue(j_sms["existing_customer"])
+        wrong = "000000" if j_sms["demo_code"] != "000000" else "111111"
+        _, s, j = self.signup(request_sms=False, sms_code=wrong, phone="+7 700 000 01 02", password="hackerpass1")
+        self.assertEqual(s, 400, j)
         self.assertEqual(Api(self.base).call("POST", "/api/client/login", {"phone": "+7 700 000 01 02", "password": "hackerpass1"})[0], 401)
 
-    def test_12_customer_made_by_employee_is_also_protected(self):
+    def test_12_customer_made_by_employee_can_open_account_with_sms(self):
         emp = Api(self.base); emp.call("POST", "/api/login", {"username": "aruzhan", "password": "cashier123"})
-        self.assertEqual(emp.call("POST", "/api/customer", {"full_name": "Shop Made", "phone": "+7 702 222 33 44"})[0], 201)
-        self.assertEqual(self.send_sms("+7 702 222 33 44")[1], 409)
+        s, made = emp.call("POST", "/api/customer", {"full_name": "Shop Made", "phone": "+7 702 222 33 44"})
+        self.assertEqual(s, 201)
+        c, s, me = self.signup(phone="+7 702 222 33 44", full_name="Other Name")
+        self.assertEqual(s, 201, me)
+        self.assertEqual(me["name"], "Shop Made")                     # the name from the shop is kept
+        s, mine = c.call("GET", "/api/client/me")
+        self.assertEqual((s, mine["phone"]), (200, "+7 702 222 33 44"))
+        _, found = emp.call("GET", "/api/customer?phone=%2B7%20702%20222%2033%2044")
+        self.assertEqual(found["customer_id"], made["customer_id"])   # the same customer, no new row
+        self.assertEqual(self.send_sms("+7 702 222 33 44")[1], 409)  # now it has an account: log in instead
 
     # --- log in, lock, password ---
     def test_13_client_login_ok_and_wrong_password(self):
@@ -170,6 +182,43 @@ class ClientTests(unittest.TestCase):
 
     def test_24_client_sees_own_points_history_only(self):
         c, _, _ = self.signup(); s, hist = c.call("GET", "/api/client/points"); self.assertEqual((s, hist), (200, []))
+
+    # --- a shop customer opens an online account himself (SMS proves the phone is his) ---
+    def staff(self):
+        emp = Api(self.base); emp.call("POST", "/api/login", {"username": "aruzhan", "password": "cashier123"}); return emp
+
+    def test_25_shop_customer_keeps_points_and_history(self):
+        emp = self.staff()
+        _, before = emp.call("GET", "/api/customer?phone=%2B7%20700%20000%2001%2001")
+        _, log_before = emp.call("GET", f"/api/points-log?customer_id={before['customer_id']}")
+        c, s, me = self.signup(phone="+7 700 000 01 01", full_name="Aigerim N", email="aigerim.new@example.com")
+        self.assertEqual(s, 201, me)
+        _, mine = c.call("GET", "/api/client/me")
+        self.assertEqual(mine["loyalty_points"], before["loyalty_points"])
+        _, after = emp.call("GET", "/api/customer?phone=%2B7%20700%20000%2001%2001")
+        self.assertEqual(after["customer_id"], before["customer_id"])
+        self.assertEqual(mine["email"], "aigerim.new@example.com")
+        _, hist = c.call("GET", "/api/client/points")
+        self.assertEqual(len(hist), len(log_before)); self.assertGreater(len(hist), 0)
+        self.assertEqual(Api(self.base).call("POST", "/api/client/login", {"phone": "+7 700 000 01 01", "password": NEW["password"]})[0], 200)
+
+    def test_26_no_second_customer_row_is_made(self):
+        emp = self.staff()
+        _, rows_before = emp.call("GET", "/api/customers/search?q=700%20000%2001%2003")
+        self.assertEqual(self.signup(phone="+7 700 000 01 03")[1], 201)
+        _, rows_after = emp.call("GET", "/api/customers/search?q=700%20000%2001%2003")
+        self.assertEqual(len(rows_after), len(rows_before))
+
+    def test_27_purchase_after_activation_is_seen_by_the_client(self):
+        c, s, _ = self.signup(phone="+7 700 000 01 02")
+        self.assertEqual(s, 201)
+        emp = self.staff()
+        _, cust = emp.call("GET", "/api/customer?phone=%2B7%20700%20000%2001%2002")
+        s, r = emp.call("POST", "/api/purchase", {"customer_id": cust["customer_id"], "payment": "approved", "items": [{"product_id": 1, "quantity": 1}]})
+        self.assertEqual(s, 201, r)
+        _, mine = c.call("GET", "/api/client/me")
+        self.assertEqual(mine["loyalty_points"], r["loyalty_points"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

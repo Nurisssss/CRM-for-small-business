@@ -888,7 +888,7 @@ const TR = {
 "This is already your phone number": {"ru": "Это уже ваш номер телефона", "kk": "Бұл сіздің қазіргі нөміріңіз"},
 "This phone already has an account - please log in": {"ru": "Для этого номера уже есть аккаунт - войдите", "kk": "Бұл нөмірде аккаунт бар - кіріңіз"},
 "This phone belongs to another customer - ask the cashier": {"ru": "Этот номер принадлежит другому клиенту - обратитесь к кассиру", "kk": "Бұл нөмір басқа клиентке тиесілі - кассирге хабарласыңыз"},
-"This phone is already in the shop's records - ask the cashier to open your account": {"ru": "Этот номер уже есть в базе магазина - попросите кассира открыть вам аккаунт", "kk": "Бұл нөмір дүкен базасында бар - кассирден аккаунт ашуды сұраңыз"},
+"We found your customer profile in the shop: your points and purchase history will stay in the new account.": {"ru": "Мы нашли ваш профиль клиента в магазине: баллы и история покупок сохранятся в новом аккаунте.", "kk": "Дүкеннен сіздің клиент профиліңіз табылды: баллдар мен сатып алу тарихы жаңа аккаунтта сақталады."},
 "This product is in old purchases and cannot be deleted. Set its stock to 0 instead": {"ru": "Этот товар есть в прошлых покупках, его нельзя удалить. Поставьте остаток 0", "kk": "Бұл тауар бұрынғы сатып алуларда бар, оны жоюға болмайды. Оның орнына қоймадағы санын 0 етіңіз"},
 "This user has purchases or notes in the history and cannot be deleted": {"ru": "У этого пользователя есть покупки или заметки в истории, его нельзя удалить", "kk": "Бұл пайдаланушының тарихта сатып алулары немесе жазбалары бар, оны жоюға болмайды"},
 "This username is already taken": {"ru": "Этот логин уже занят", "kk": "Бұл пайдаланушы аты бос емес"},
@@ -1397,7 +1397,8 @@ function renderClient(){       // the whole client cabinet; drawn again when the
 
 function smsBadge(id, r){
   show(id, () => `${esc(t("SMS sent to"))} <b>${esc(r.phone)}</b> (${esc(t("valid 5 min"))})` +
-    (r.demo_code ? ` &middot; ${esc(t("Demo SMS code"))}: <b>${esc(r.demo_code)}</b>` : ` &middot; ${esc(t("Check your phone messages"))}`), false, "sms-badge");
+    (r.demo_code ? ` &middot; ${esc(t("Demo SMS code"))}: <b>${esc(r.demo_code)}</b>` : ` &middot; ${esc(t("Check your phone messages"))}`) +
+    (r.existing_customer ? `<br>${esc(t("We found your customer profile in the shop: your points and purchase history will stay in the new account."))}` : ""), false, "sms-badge");
 }
 async function forgotSms(){
   try{ smsBadge("fpSmsStatus", await api("/api/client/forgot/send-sms",{method:"POST",body:JSON.stringify({phone:$("fpPhone").value})})); $("fpCode").focus(); }
