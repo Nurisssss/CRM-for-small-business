@@ -15,7 +15,7 @@ We compared 3 real products that a small shop in Kazakhstan could use instead of
 | Data stays on the shop's own computer | No (cloud) | No (cloud) | Mostly cloud | **Yes (SQLite + automatic backups)** |
 | Interface in Kazakh / Russian / English | RU/EN, KK partly | RU/EN | RU, others partly | **EN / RU / KK** |
 
-*Competitor facts are from their public websites at the time of writing; prices and plans change*
+*Competitor facts are from their public websites at the time of writing; prices and plans change, so check before the presentation.*
 
 ### Short description
 | Competitor | What they do well | Weak points | How we are different |
@@ -29,8 +29,8 @@ We compared 3 real products that a small shop in Kazakhstan could use instead of
 |---|---|
 | Simple cashier screen; purchase saved in ONE transaction (no half-saved data) | Prototype: SQLite, one server, no HTTPS by default |
 | Points log always matches the balance (checked by `seed/check.sql` and tests) | Sessions are kept in memory (a restart logs everyone out) |
-| 184 automated tests; security rules (IP lock, session timeout, password hashing, roles) | SMS tested only with the console provider; card terminal is simulated |
-| Full EN / RU / KK interface, server messages included; admin panel with CRUD | No mobile app |
+| 198 automated tests; security rules (IP lock, session timeout, password hashing, roles) | SMS tested only with the console provider; card terminal is simulated |
+| Full EN / RU / KK interface, server messages included; admin panel with CRUD; one search box for customers, products and purchases | No mobile app |
 | No third-party packages needed; automatic backups | |
 
 | Opportunities | Threats |

@@ -204,6 +204,15 @@
     <button onclick="changePw()">Save password</button><div id="pwMsg"></div>
   </div>
 
+  <div class="box gsearch"><h2><svg class="gs-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg> Search everything</h2>
+    <div class="gs-bar">
+      <input id="gs" type="search" autocomplete="off" placeholder="Name, phone, product, receipt (TX1003) or date (2026-10-12)" onkeydown="if(event.key==='Enter') globalSearch()" oninput="if(!this.value.trim()) clearGlobalSearch()">
+      <button onclick="globalSearch()">Search</button>
+    </div>
+    <small>Finds customers, products and purchases at the same time.</small>
+    <div id="gsOut"></div>
+  </div>
+
   <div class="pos-grid">
   <div class="pos-main">
   <div class="box"><h2><span class="step">1</span> Find the customer</h2>
@@ -322,7 +331,7 @@ async function login(){
   try{ const u = await api("/api/login",{method:"POST",body:JSON.stringify({username:$("u").value,password:$("p").value})}); start(u); }
   catch(e){ show("loginMsg", errText(e), true); }
 }
-let staffUser = null, histRows = [], lastReport = null, lastDups = null, clientState = null, clientFilter = "all";
+let staffUser = null, histRows = [], lastReport = null, lastDups = null, clientState = null, clientFilter = "all", lastSearch = null;
 function drawWho(){ $("who").innerHTML = `${esc(t("Logged in as"))} <b>${esc(staffUser.name)}</b> (${esc(t(staffUser.role))})`; }
 async function start(u){
   if(u.role === "Client") return startClient(u);
@@ -940,6 +949,19 @@ const TR = {
 "of a bill can be paid with points": {"ru": "чека можно оплатить баллами", "kk": "чекті баллмен төлеуге болады"},
 "sign up and password reset with a code": {"ru": "регистрация и сброс пароля по коду", "kk": "код арқылы тіркелу және құпиясөзді қалпына келтіру"},
 "Manager tools": {"ru": "Инструменты менеджера", "kk": "Менеджер құралдары"},
+"Search everything": {"ru": "Поиск по всему", "kk": "Барлығы бойынша іздеу"},
+"Name, phone, product, receipt (TX1003) or date (2026-10-12)": {"ru": "Имя, телефон, товар, чек (TX1003) или дата (2026-10-12)", "kk": "Аты, телефон, тауар, чек (TX1003) немесе күні (2026-10-12)"},
+"Finds customers, products and purchases at the same time.": {"ru": "Ищет клиентов, товары и покупки одновременно.", "kk": "Клиенттерді, тауарларды және сатып алуларды бірден іздейді."},
+"Customers": {"ru": "Клиенты", "kk": "Клиенттер"},
+"Products": {"ru": "Товары", "kk": "Тауарлар"},
+"Purchases": {"ru": "Покупки", "kk": "Сатып алулар"},
+"No matches": {"ru": "Нет совпадений", "kk": "Сәйкестік жоқ"},
+"Nothing found for \u201c{0}\u201d": {"ru": "По запросу \u00ab{0}\u00bb ничего не найдено", "kk": "\u00ab{0}\u00bb бойынша ештеңе табылмады"},
+"{0} in stock": {"ru": "{0} на складе", "kk": "Қоймада {0}"},
+"Out of stock": {"ru": "Нет в наличии", "kk": "Қоймада жоқ"},
+"Cashier": {"ru": "Кассир", "kk": "Кассир"},
+"Approved": {"ru": "Одобрена", "kk": "Мақұлданды"},
+"Declined": {"ru": "Отклонена", "kk": "Қабылданбады"},
 "We found your customer profile in the shop: your points and purchase history will stay in the new account.": {"ru": "Мы нашли ваш профиль клиента в магазине: баллы и история покупок сохранятся в новом аккаунте.", "kk": "Дүкеннен сіздің клиент профиліңіз табылды: баллдар мен сатып алу тарихы жаңа аккаунтта сақталады."},
 "This product is in old purchases and cannot be deleted. Set its stock to 0 instead": {"ru": "Этот товар есть в прошлых покупках, его нельзя удалить. Поставьте остаток 0", "kk": "Бұл тауар бұрынғы сатып алуларда бар, оны жоюға болмайды. Оның орнына қоймадағы санын 0 етіңіз"},
 "This user has purchases or notes in the history and cannot be deleted": {"ru": "У этого пользователя есть покупки или заметки в истории, его нельзя удалить", "kk": "Бұл пайдаланушының тарихта сатып алулары немесе жазбалары бар, оны жоюға болмайды"},
@@ -1018,11 +1040,44 @@ function redrawDynamic(){         // texts made by JavaScript are drawn again in
   if(customer){ drawCustomerLine(); drawHistory(); }
   if(lastReport) drawReport();
   if(lastDups) drawDuplicates();
+  if(lastSearch) drawGlobalSearch();
   if($("usrOut").innerHTML) drawUsers();
   drawProductAdmin();
 }
 (function(){ let l = "en"; try{ l = localStorage.getItem("lang") || "en"; }catch(e){} $("lang").value = ["en","ru","kk"].includes(l) ? l : "en"; setLang($("lang").value); })();
 
+// ---------- one search box: customers, products and purchases (GET /api/search) ----------
+
+async function globalSearch(){
+  try{ lastSearch = await api("/api/search?q="+encodeURIComponent($("gs").value.trim())); show("gsOut",""); drawGlobalSearch(); }
+  catch(e){ lastSearch = null; show("gsOut", errText(e), true); }
+}
+function clearGlobalSearch(){ lastSearch = null; show("gsOut",""); }
+function drawGlobalSearch(){
+  const r = lastSearch;
+  if(!r.customers.length && !r.products.length && !r.purchases.length)
+    return show("gsOut", () => esc(tf("Nothing found for \u201c{0}\u201d", r.query)));
+  const money = v => "$" + Number(v).toFixed(2);
+  const group = (title, rows, draw) => `<section class="gs-group"><h3>${esc(t(title))} <span class="gs-count">${rows.length}</span></h3>`+
+    (rows.length ? rows.map(draw).join("") : `<div class="gs-empty">${esc(t("No matches"))}</div>`)+`</section>`;
+  $("gsOut").innerHTML = `<div class="gs-results">`+
+    group("Customers", r.customers, c => `<button type="button" class="gs-item" data-phone="${esc(c.phone)}">
+      <span class="gs-main"><b>${esc(c.full_name)}</b><span>${esc(c.phone)} · ID ${c.customer_id}</span></span>
+      <span class="gs-tag">${esc(ptsLabel(c.loyalty_points))}</span></button>`)+
+    group("Products", r.products, p => `<button type="button" class="gs-item" data-product="${esc(p.product_name)}">
+      <span class="gs-main"><b>${esc(p.product_name)}</b><span>${esc(p.category || "-")} · ${money(p.price)}</span></span>
+      <span class="gs-tag ${p.stock_qty ? "" : "bad"}">${esc(p.stock_qty ? tf("{0} in stock", p.stock_qty) : t("Out of stock"))}</span></button>`)+
+    group("Purchases", r.purchases, x => `<button type="button" class="gs-item" data-phone="${esc(x.customer_phone)}">
+      <span class="gs-main"><b>${esc(x.payment_ref || "#"+x.purchase_id)} · ${esc(x.purchase_date)}</b>
+      <span>${esc(x.customer_name)} · ${esc(x.items || "-")}</span><span>${esc(t("Cashier"))}: ${esc(x.cashier)}</span></span>
+      <span class="gs-tag ${x.payment_status === "approved" ? "ok" : "bad"}">${money(x.total_amount - x.discount_amount)}<br>${esc(t(x.payment_status === "approved" ? "Approved" : "Declined"))}</span></button>`)+
+    `</div>`;
+  $("gsOut").querySelectorAll("button[data-phone]").forEach(b => b.onclick = () => {      // customer or purchase: open the customer in step 1
+    $("phone").value = b.dataset.phone; findCustomer(); $("phone").closest(".box").scrollIntoView({behavior:"smooth", block:"start"}); });
+  $("gsOut").querySelectorAll("button[data-product]").forEach(b => b.onclick = () => {    // product: show it in step 2
+    $("psearch").value = b.dataset.product; $("pcat").value = ""; $("pstock").checked = false; loadProducts();
+    $("psearch").closest(".box").scrollIntoView({behavior:"smooth", block:"start"}); });
+}
 // ---------- search customers by name or phone ----------
 async function searchCustomers(){
   try{

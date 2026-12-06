@@ -858,6 +858,50 @@ def search_customers(user, text):
         "WHERE full_name LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' ORDER BY full_name LIMIT 20", (like, like))]
     db.close(); return rows
 
+def global_search(user, text):
+    """One search box for staff: finds customers, products and purchases at the same time (min 2 characters).
+    Customers: part of the name or phone (spaces in the phone do not matter). Products: part of the name or category.
+    Purchases: receipt number (TX1003), purchase ID (#3), date (2026-10-12), customer name/phone or a product in the receipt."""
+    text = (text or "").strip()[:50]
+    if len(text) < 2:
+        raise ApiError(400, "Type at least 2 characters")
+    esc_like = lambda v: "%" + v.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    like = esc_like(text)
+    digits = re.sub(r"\D", "", text)
+    phone_like = esc_like(digits) if len(digits) >= 3 else None      # "7000000101" finds "+7 700 000 01 01"
+    pid = int(text.lstrip("#")) if re.fullmatch(r"#?\d{1,9}", text) else None
+    nospace_phone = "REPLACE(REPLACE(phone, ' ', ''), '+', '')"
+    db = connect()
+    try:
+        customers = [dict(r) for r in db.execute(
+            f"""SELECT customer_id, full_name, phone, loyalty_points FROM Customer
+               WHERE full_name LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\'
+                  OR (? IS NOT NULL AND {nospace_phone} LIKE ? ESCAPE '\\')
+               ORDER BY full_name LIMIT 10""", (like, like, phone_like, phone_like))]
+        products = [dict(r) for r in db.execute(
+            """SELECT product_id, product_name, category, price, stock_qty FROM Product
+               WHERE product_name LIKE ? ESCAPE '\\' OR COALESCE(category, '') LIKE ? ESCAPE '\\'
+               ORDER BY product_name LIMIT 10""", (like, like))]
+        purchases = [dict(r) for r in db.execute(
+            f"""SELECT p.purchase_id, p.purchase_date, p.payment_ref, p.payment_status,
+                      p.total_amount, COALESCE(p.discount_amount, 0) AS discount_amount,
+                      c.customer_id, c.full_name AS customer_name, c.phone AS customer_phone, e.full_name AS cashier,
+                      (SELECT GROUP_CONCAT(pr.product_name || ' x' || i.quantity, ', ')
+                         FROM Purchase_Item i JOIN Product pr ON pr.product_id = i.product_id
+                        WHERE i.purchase_id = p.purchase_id) AS items
+               FROM Purchase p JOIN Customer c ON c.customer_id = p.customer_id
+                               JOIN Employee e ON e.employee_id = p.employee_id
+               WHERE p.purchase_id = ? OR p.payment_ref LIKE ? ESCAPE '\\' OR p.purchase_date LIKE ? ESCAPE '\\'
+                  OR c.full_name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\'
+                  OR (? IS NOT NULL AND REPLACE(REPLACE(c.phone, ' ', ''), '+', '') LIKE ? ESCAPE '\\')
+                  OR EXISTS (SELECT 1 FROM Purchase_Item i JOIN Product pr ON pr.product_id = i.product_id
+                              WHERE i.purchase_id = p.purchase_id AND pr.product_name LIKE ? ESCAPE '\\')
+               ORDER BY p.purchase_date DESC, p.purchase_id DESC LIMIT 10""",
+            (pid, like, like, like, like, phone_like, phone_like, like))]
+    finally:
+        db.close()
+    return {"query": text, "customers": customers, "products": products, "purchases": purchases}
+
 def calculate_discount(total, loyalty_points):
     """
     Apply a 10% discount when:
@@ -1372,6 +1416,7 @@ class Handler(BaseHTTPRequestHandler):
             if method == "POST" and u.path == "/api/products":
                 return self._send(201, create_product(user, self._body()))
             if method == "GET" and u.path == "/api/customers/search": return self._send(200, search_customers(user, q.get("q")))
+            if method == "GET" and u.path == "/api/search": return self._send(200, global_search(user, q.get("q")))
             if method == "GET" and u.path == "/api/rules": return self._send(200, points_rules())
             if method == "GET" and u.path == "/api/points-log": return self._send(200, points_history(q.get("customer_id")))
             if method == "POST" and u.path == "/api/purchase": return self._send(201, record_purchase(user, self._body()))

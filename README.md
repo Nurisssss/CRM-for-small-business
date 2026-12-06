@@ -46,23 +46,24 @@ python tests/test_merge.py
 python tests/test_backup.py
 python tests/test_phone_and_password.py
 python tests/test_admin_crud.py
+python tests/test_global_search.py
 python tests/test_load_50.py      # 50 requests at the same time
 ```
-184 tests in 11 files (plus the load test).
+198 tests in 12 files (plus the load test).
 
 ## Status of the 4 demo components
 | Component | Status | Where |
 |---|---|---|
 | 5+ functions | Works | Login/roles, customer registration, purchase transaction, points rule, reports, SMS client sign-up, merge, backup: `src/app.py` |
 | Multi-language | Works (EN / RU / KK, switcher in header) | `src/index.html` (`TR` dictionary); server messages are translated too |
-| Search | Works | Products (`/api/products?q=`), customers by name or phone (`/api/customers/search?q=`), customer by phone (`/api/customer`) |
+| Search | Works | **One "Search everything" box** (`/api/search?q=`) finds customers (name, phone with or without spaces), products (name, category) and purchases (receipt `TX1003`, `#3`, date, customer or product) at the same time. Also: product filter (`/api/products?q=`), customer by name or phone (`/api/customers/search?q=`) |
 | Admin panel | Works (manager only, Employee gets 403) | Reports; users and products with full CRUD (add, edit, delete); merge duplicate customers in the web page with "Find possible duplicates"; backup/restore by command line (`src/backup_db.py`) |
 
 ## Repository map
 | Folder | Content |
 |---|---|
 | `src/` | Code: `app.py` (server), `index.html`, `style.css`, `backup_db.py`, `show_db.py` |
-| `tests/` | 11 automated test files + load test |
+| `tests/` | 12 automated test files + load test |
 | `seed/` | `schema.sql`, `data.sql` (demo data), `check.sql`, `merge_customers.sql`|
 | `docs/` | `aim_objectives.md`, `competitors_swot.md`, `acceptance_criteria.md`, `points_rule.md`, `diagrams/` (use-case: `use_case.svg` source rendered to `use_case.png`, plus `.mmd`; ER and architecture: `.mmd` + `.png`) |
 | `evidence/` | Saved test output |
