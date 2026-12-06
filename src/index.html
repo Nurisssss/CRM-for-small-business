@@ -3,14 +3,38 @@
 <title>CRM for Small Business</title>
 <link rel="stylesheet" href="style.css">
 </head><body>
-<header>
-  <h1>CRM for Small Business</h1>
-  <small>Loyalty program &amp; point-of-sale system</small>
-  <select id="lang" onchange="setLang(this.value)" aria-label="Language" style="float:right;width:auto">
-    <option value="en">English</option><option value="ru">Русский</option><option value="kk">Қазақша</option>
-  </select>
+<header class="site-header">
+  <div class="header-inner">
+    <div class="brand">
+      <span class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#E0A43A"/><circle cx="20" cy="20" r="11" fill="none" stroke="#14453D" stroke-width="2.6"/><path d="M20 9v22M9 20h22M12.2 12.2l15.6 15.6M27.8 12.2 12.2 27.8" stroke="#14453D" stroke-width="1.6" stroke-linecap="round"/><circle cx="20" cy="20" r="3.4" fill="#14453D"/></svg></span>
+      <div class="brand-text">
+        <h1>CRM for Small Business</h1>
+        <small>Loyalty program &amp; point-of-sale system</small>
+      </div>
+    </div>
+    <label class="lang-pick">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></svg>
+      <select id="lang" onchange="setLang(this.value)" aria-label="Language">
+        <option value="en">English</option><option value="ru">Русский</option><option value="kk">Қазақша</option>
+      </select>
+    </label>
+  </div>
 </header>
 
+<main class="wrap">
+<section class="auth">
+<div class="auth-intro">
+  <span class="eyebrow">Loyalty &amp; cash desk</span>
+  <h2 class="intro-title">Every purchase builds loyalty</h2>
+  <p class="intro-text">A simple cash desk with bonus points for coffee shops, cafes and small stores.</p>
+  <ul class="intro-list">
+    <li><span class="dot">3%</span><span>back in points on every purchase</span></li>
+    <li><span class="dot">30%</span><span>of a bill can be paid with points</span></li>
+    <li><span class="dot">SMS</span><span>sign up and password reset with a code</span></li>
+    <li><span class="dot">EN</span><span>English, Русский, Қазақша</span></li>
+  </ul>
+</div>
+<div class="auth-main">
 <div id="authSwitch" class="portal-switch">
   <button id="tabStaff" class="active" onclick="toggleClient('off')">Staff portal</button>
   <button id="tabClientLogin" onclick="toggleClient('login')">Client log in</button>
@@ -112,6 +136,9 @@
   <p><small>New accounts get the Employee role. <a href="#" onclick="toggleReg(false);return false">Back to log in</a></small></p>
 </div>
 
+</div>
+</section>
+
 <div id="clientApp" class="hidden">
   <div class="box top">
     <div id="clWho"></div>
@@ -177,6 +204,8 @@
     <button onclick="changePw()">Save password</button><div id="pwMsg"></div>
   </div>
 
+  <div class="pos-grid">
+  <div class="pos-main">
   <div class="box"><h2><span class="step">1</span> Find the customer</h2>
     <input id="phone" size="22" placeholder="+7 700 000 01 01"> <button onclick="findCustomer()">Find by phone</button>
     <div id="custMsg"></div>
@@ -204,16 +233,30 @@
       <button type="button" class="secondary" onclick="resetProductFilters()">Reset</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Price ($)</th><th>In stock</th><th>Quantity</th></tr></thead><tbody id="prod"></tbody></table></div>
-    <p class="total">Total $<span id="total">0.00</span></p>
-    <p style="margin:10px 0 0">Use bonus points <input id="usePts" type="number" min="0" value="0" oninput="recalc()" style="width:110px"> <small id="ptsHint">(find the customer first)</small></p>
-    <p class="total">To pay in money $<span id="toPay">0.00</span></p>
+  </div>
   </div>
 
-  <div class="box"><h2><span class="step">3</span> Take payment</h2>
-    <small>Card terminal (simulated)</small><br>
-    <button onclick="pay('approved')">Payment approved</button> <button class="danger" onclick="pay('declined')">Payment declined</button>
+  <aside class="pos-side">
+  <div class="box checkout"><h2><span class="step">3</span> Take payment</h2>
+    <p class="total">Total $<span id="total">0.00</span></p>
+    <div class="points-row">
+      <label for="usePts">Use bonus points</label>
+      <input id="usePts" type="number" min="0" value="0" oninput="recalc()">
+    </div>
+    <small id="ptsHint" class="hint">(find the customer first)</small>
+    <p class="total grand">To pay in money $<span id="toPay">0.00</span></p>
+    <small class="terminal">Card terminal (simulated)</small>
+    <div class="pay-buttons">
+      <button class="approve" onclick="pay('approved')">Payment approved</button>
+      <button class="danger" onclick="pay('declined')">Payment declined</button>
+    </div>
     <div id="payMsg"></div>
   </div>
+  </aside>
+  </div>
+
+  <div class="mgr-grid">
+  <h2 class="section-title">Manager tools</h2>
 
   <div id="mgr" class="box hidden"><h2>Manager reports</h2>
     <input id="month" size="8" value="2026-10"> <button onclick="top3()">Top customers of the month</button>
@@ -224,8 +267,8 @@
     <small>Moves purchases, notes and points of the duplicate into the customer you keep, then deletes the duplicate.</small><br>
     <button class="secondary" onclick="loadDuplicates()">Find possible duplicates</button>
     <div id="dupOut"></div>
-    <input id="mgSrc" type="number" min="1" placeholder="Duplicate customer ID" style="width:190px"> <input id="mgTgt" type="number" min="1" placeholder="Keep customer ID" style="width:190px">
-    <button class="danger" onclick="mergeCustomers()">Merge customers</button>
+    <div class="inline-row"><input id="mgSrc" type="number" min="1" placeholder="Duplicate customer ID"> <input id="mgTgt" type="number" min="1" placeholder="Keep customer ID">
+    <button class="danger" onclick="mergeCustomers()">Merge customers</button></div>
     <div id="mgMsg"></div>
   </div>
 
@@ -248,7 +291,9 @@
     <div id="prdMsg"></div>
     <div id="prdList"></div>
   </div>
+  </div>
 </div>
+</main>
 
 <script>
 let customer = null, products = [], rules = null, clientRows = [], smsTimer = null;
@@ -888,6 +933,13 @@ const TR = {
 "This is already your phone number": {"ru": "Это уже ваш номер телефона", "kk": "Бұл сіздің қазіргі нөміріңіз"},
 "This phone already has an account - please log in": {"ru": "Для этого номера уже есть аккаунт - войдите", "kk": "Бұл нөмірде аккаунт бар - кіріңіз"},
 "This phone belongs to another customer - ask the cashier": {"ru": "Этот номер принадлежит другому клиенту - обратитесь к кассиру", "kk": "Бұл нөмір басқа клиентке тиесілі - кассирге хабарласыңыз"},
+"Loyalty & cash desk": {"ru": "Лояльность и касса", "kk": "Адалдық және касса"},
+"Every purchase builds loyalty": {"ru": "Каждая покупка укрепляет лояльность", "kk": "Әр сатып алу адалдықты арттырады"},
+"A simple cash desk with bonus points for coffee shops, cafes and small stores.": {"ru": "Простая касса с бонусными баллами для кофеен, кафе и небольших магазинов.", "kk": "Кофеханаларға, кафелер мен шағын дүкендерге арналған бонус баллдары бар қарапайым касса."},
+"back in points on every purchase": {"ru": "баллами с каждой покупки", "kk": "әр сатып алудан балл түрінде қайтады"},
+"of a bill can be paid with points": {"ru": "чека можно оплатить баллами", "kk": "чекті баллмен төлеуге болады"},
+"sign up and password reset with a code": {"ru": "регистрация и сброс пароля по коду", "kk": "код арқылы тіркелу және құпиясөзді қалпына келтіру"},
+"Manager tools": {"ru": "Инструменты менеджера", "kk": "Менеджер құралдары"},
 "We found your customer profile in the shop: your points and purchase history will stay in the new account.": {"ru": "Мы нашли ваш профиль клиента в магазине: баллы и история покупок сохранятся в новом аккаунте.", "kk": "Дүкеннен сіздің клиент профиліңіз табылды: баллдар мен сатып алу тарихы жаңа аккаунтта сақталады."},
 "This product is in old purchases and cannot be deleted. Set its stock to 0 instead": {"ru": "Этот товар есть в прошлых покупках, его нельзя удалить. Поставьте остаток 0", "kk": "Бұл тауар бұрынғы сатып алуларда бар, оны жоюға болмайды. Оның орнына қоймадағы санын 0 етіңіз"},
 "This user has purchases or notes in the history and cannot be deleted": {"ru": "У этого пользователя есть покупки или заметки в истории, его нельзя удалить", "kk": "Бұл пайдаланушының тарихта сатып алулары немесе жазбалары бар, оны жоюға болмайды"},
