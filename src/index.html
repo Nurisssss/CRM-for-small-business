@@ -261,18 +261,28 @@ async function api(path, opts){
     try{ sessionStorage.setItem("expired","1"); }catch(e){}
     location.reload();
   }
-  if(!r.ok) throw new Error(j.error || "Error "+r.status);
+  if(!r.ok){ const err = new Error(trServer(j.error) || tf("Error {0}", r.status)); err.en = j.error || ""; err.status = r.status; throw err; }
   return j;
 }
-function show(id, text, isErr){ $(id).innerHTML = text ? `<div class="msg ${isErr?'err':''}">${text}</div>` : ""; }
+// show(id, text) puts a message on the page. `text` can be a function: then the message is made again when the language changes.
+const MSG = {};
+function show(id, text, isErr, cls = "msg"){
+  const make = typeof text === "function" ? text : () => text, body = make();
+  $(id).innerHTML = body ? `<div class="${cls} ${isErr?'err':''}">${body}</div>` : "";
+  MSG[id] = body ? {make, isErr, cls, html: $(id).innerHTML} : null;
+}
+function redrawMessages(){ for(const id in MSG){ const m = MSG[id]; if(m && $(id).innerHTML === m.html) show(id, m.make, m.isErr, m.cls); } }
+function errText(e){ return () => esc(e.en !== undefined ? (trServer(e.en) || tf("Error {0}", e.status)) : e.message); }   // a server error in the current language
 async function login(){
   try{ const u = await api("/api/login",{method:"POST",body:JSON.stringify({username:$("u").value,password:$("p").value})}); start(u); }
-  catch(e){ show("loginMsg", esc(e.message), true); }
+  catch(e){ show("loginMsg", errText(e), true); }
 }
+let staffUser = null, histRows = [], lastReport = null, lastDups = null, clientState = null, clientFilter = "all";
+function drawWho(){ $("who").innerHTML = `${esc(t("Logged in as"))} <b>${esc(staffUser.name)}</b> (${esc(t(staffUser.role))})`; }
 async function start(u){
   if(u.role === "Client") return startClient(u);
   ["loginBox","clLoginBox","clRegBox","authSwitch"].forEach(id=>$(id).classList.add("hidden")); $("app").classList.remove("hidden");
-  $("who").innerHTML = `${esc(t("Logged in as"))} <b>${esc(u.name)}</b> (${esc(u.role)})`;
+  staffUser = u; drawWho();
   const isMgr = u.role === "Manager";
   $("mgr").classList.toggle("hidden", !isMgr); $("usr").classList.toggle("hidden", !isMgr); $("mrg").classList.toggle("hidden", !isMgr); $("prdMgr").classList.toggle("hidden", !isMgr);
   await refreshProducts();
@@ -790,10 +800,150 @@ const TR = {
 "Product updated": {"ru": "Товар обновлён", "kk": "Тауар жаңартылды"},
 "Product deleted": {"ru": "Товар удалён", "kk": "Тауар жойылды"},
 "Delete this user?": {"ru": "Удалить этого пользователя?", "kk": "Бұл пайдаланушыны жою керек пе?"},
-"Delete this product?": {"ru": "Удалить этот товар?", "kk": "Бұл тауарды жою керек пе?"}
+"Delete this product?": {"ru": "Удалить этот товар?", "kk": "Бұл тауарды жою керек пе?"},
+// ---- dynamic texts, templates ({0} = a value) and server messages (app.py answers in English, the page translates)
+"loyalty points": {"ru": "бонусные баллы", "kk": "бонус баллдары"},
+"pts": {"ru": "баллов", "kk": "балл"},
+"Points history (newest first)": {"ru": "История баллов (сначала новые)", "kk": "Балл тарихы (алдымен жаңалары)"},
+"When": {"ru": "Когда", "kk": "Уақыты"},
+"Change": {"ru": "Изменение", "kk": "Өзгеріс"},
+"Reason": {"ru": "Причина", "kk": "Себебі"},
+"Purchase": {"ru": "Покупка", "kk": "Сатып алу"},
+"earned": {"ru": "начислено", "kk": "жиналды"},
+"spent": {"ru": "списано", "kk": "жұмсалды"},
+"opening": {"ru": "начальный остаток", "kk": "бастапқы қалдық"},
+"correction": {"ru": "корректировка", "kk": "түзету"},
+"(points rules not available - update app.py)": {"ru": "(правила баллов недоступны - обновите app.py)", "kk": "(балл ережелері қолжетімсіз - app.py жаңартыңыз)"},
+"(max {0} points now: balance {1} = ${2}, limit {3}% of the bill; 100 points = $1)": {"ru": "(сейчас можно списать до {0} баллов: баланс {1} = ${2}, лимит {3}% от чека; 100 баллов = $1)", "kk": "(қазір {0} баллға дейін жұмсауға болады: баланс {1} = ${2}, шектеу - чектің {3}%; 100 балл = $1)"},
+"Customer ID": {"ru": "ID клиента", "kk": "Клиент ID"},
+"Phone": {"ru": "Телефон", "kk": "Телефон"},
+"Visits": {"ru": "Визиты", "kk": "Келу саны"},
+"Total spent ($)": {"ru": "Потрачено всего ($)", "kk": "Барлығы жұмсалды ($)"},
+"Purchase ID": {"ru": "ID покупки", "kk": "Сатып алу ID"},
+"Receipt total ($)": {"ru": "Сумма чека ($)", "kk": "Чек сомасы ($)"},
+"Sum of item lines ($)": {"ru": "Сумма строк ($)", "kk": "Жолдар сомасы ($)"},
+"No rows": {"ru": "Нет данных", "kk": "Деректер жоқ"},
+"All totals match the item lines (0 mismatches)": {"ru": "Все итоги совпадают со строками чеков (0 расхождений)", "kk": "Барлық қорытынды чек жолдарымен сәйкес (0 сәйкессіздік)"},
+"Customer {0} created: {1}": {"ru": "Клиент {0} создан: {1}", "kk": "{0} клиенті құрылды: {1}"},
+"Saved. Receipt {0} - total {1} - points used {2} - paid in money {3} - points earned {4} - new balance {5}": {"ru": "Сохранено. Чек {0} - сумма {1} - списано баллов {2} - оплачено деньгами {3} - начислено баллов {4} - новый баланс {5}", "kk": "Сақталды. Чек {0} - сомасы {1} - жұмсалған балл {2} - ақшамен төленді {3} - жиналған балл {4} - жаңа баланс {5}"},
+"Product {0} added": {"ru": "Товар {0} добавлен", "kk": "{0} тауары қосылды"},
+"User {0} ({1}) created": {"ru": "Пользователь {0} ({1}) создан", "kk": "{0} пайдаланушысы ({1}) құрылды"},
+"Passwords do not match": {"ru": "Пароли не совпадают", "kk": "Құпиясөздер сәйкес келмейді"},
+"Password changed": {"ru": "Пароль изменён", "kk": "Құпиясөз өзгертілді"},
+"Session expired after 30 minutes without activity - please log in again": {"ru": "Сессия завершена после 30 минут бездействия - войдите снова", "kk": "30 минут әрекетсіздіктен кейін сессия аяқталды - қайта кіріңіз"},
+"Error {0}": {"ru": "Ошибка {0}", "kk": "Қате {0}"},
+"Resend ({0}s)": {"ru": "Повторить ({0} с)", "kk": "Қайта жіберу ({0} с)"},
+"Enter your phone number first": {"ru": "Сначала введите номер телефона", "kk": "Алдымен телефон нөмірін енгізіңіз"},
+"valid 5 min": {"ru": "действует 5 мин", "kk": "5 минут жарамды"},
+"e.g. Almas Zhaksybay": {"ru": "напр. Алмас Жаксыбай", "kk": "мысалы, Алмас Жақсыбай"},
+"Welcome": {"ru": "Добро пожаловать", "kk": "Қош келдіңіз"},
+"Client loyalty portal": {"ru": "бонусный кабинет клиента", "kk": "клиенттің бонус кабинеті"},
+"Show your phone number at the cashier to earn & spend bonus points.": {"ru": "Назовите номер телефона на кассе, чтобы получать и тратить бонусные баллы.", "kk": "Бонус баллдарын жинау және жұмсау үшін кассада телефон нөміріңізді айтыңыз."},
+"Available balance": {"ru": "Доступный баланс", "kk": "Қолжетімді баланс"},
+"= ${0} discount value": {"ru": "= скидка на ${0}", "kk": "= ${0} жеңілдік"},
+"Total earned": {"ru": "Всего начислено", "kk": "Барлығы жиналды"},
+"${0} cashback": {"ru": "${0} кэшбэк", "kk": "${0} кэшбэк"},
+"Total redeemed": {"ru": "Всего списано", "kk": "Барлығы жұмсалды"},
+"${0} saved": {"ru": "${0} сэкономлено", "kk": "${0} үнемделді"},
+"Last activity": {"ru": "Последняя активность", "kk": "Соңғы әрекет"},
+"Account verified via SMS": {"ru": "Аккаунт подтверждён по SMS", "kk": "Аккаунт SMS арқылы расталған"},
+"No points transactions for this filter yet. Show your phone number at checkout to earn {0}% cashback!": {"ru": "По этому фильтру операций пока нет. Назовите номер телефона на кассе и получайте {0}% кэшбэка!", "kk": "Бұл сүзгі бойынша операциялар әзірге жоқ. Кассада телефон нөміріңізді айтып, {0}% кэшбэк алыңыз!"},
+"Date & time": {"ru": "Дата и время", "kk": "Күні мен уақыты"},
+"Points": {"ru": "Баллы", "kk": "Балл"},
+"Value": {"ru": "Сумма", "kk": "Құны"},
+"Receipt ID": {"ru": "Номер чека", "kk": "Чек нөмірі"},
+"Loyalty program rules:": {"ru": "Правила бонусной программы:", "kk": "Бонус бағдарламасының ережелері:"},
+"Earn <b>{0}% cashback</b> in points on money paid (1 point = ${1}). You can pay up to <b>{2}%</b> of any purchase using your bonus points (max {3} points earned per receipt).": {"ru": "Получайте <b>{0}% кэшбэка</b> баллами с суммы, оплаченной деньгами (1 балл = ${1}). Баллами можно оплатить до <b>{2}%</b> любой покупки (не более {3} баллов за один чек).", "kk": "Ақшамен төленген сомадан <b>{0}% кэшбэк</b> балл түрінде алыңыз (1 балл = ${1}). Бонус баллдарымен кез келген сатып алудың <b>{2}%</b> дейін төлеуге болады (бір чекке ең көбі {3} балл)."},
+"A valid e-mail is required": {"ru": "Нужен правильный e-mail", "kk": "Дұрыс e-mail қажет"},
+"Bad JSON": {"ru": "Неверный формат запроса", "kk": "Сұрау пішімі қате"},
+"Cannot merge a customer with themselves": {"ru": "Нельзя объединить клиента с самим собой", "kk": "Клиентті өзімен біріктіруге болмайды"},
+"Category must be at most 50 characters": {"ru": "Категория - не больше 50 символов", "kk": "Санат 50 таңбадан аспауы керек"},
+"Clients can only open their own account": {"ru": "Клиент может открыть только свой кабинет", "kk": "Клиент тек өз кабинетін аша алады"},
+"Could not make a backup before the merge - nothing was changed": {"ru": "Не удалось сделать резервную копию перед объединением - ничего не изменено", "kk": "Біріктіру алдында сақтық көшірме жасалмады - ештеңе өзгерген жоқ"},
+"Current password is wrong": {"ru": "Текущий пароль неверный", "kk": "Ағымдағы құпиясөз қате"},
+"Customer not found": {"ru": "Клиент не найден", "kk": "Клиент табылмады"},
+"E-mail is not valid (or leave it empty)": {"ru": "E-mail неверный (или оставьте поле пустым)", "kk": "E-mail қате (немесе бос қалдырыңыз)"},
+"Enter the 6-digit SMS verification code": {"ru": "Введите 6-значный SMS-код", "kk": "6 таңбалы SMS кодты енгізіңіз"},
+"Full name must be 2-80 characters": {"ru": "ФИО - от 2 до 80 символов", "kk": "Аты-жөні 2-80 таңба болуы керек"},
+"No online account with this phone - sign up, or ask the cashier": {"ru": "С этим номером нет онлайн-аккаунта - зарегистрируйтесь или обратитесь к кассиру", "kk": "Бұл нөмірмен онлайн аккаунт жоқ - тіркеліңіз немесе кассирге хабарласыңыз"},
+"Not enough bonus points": {"ru": "Недостаточно бонусных баллов", "kk": "Бонус баллдары жеткіліксіз"},
+"Not found": {"ru": "Не найдено", "kk": "Табылмады"},
+"Note must be 1-255 characters": {"ru": "Заметка - от 1 до 255 символов", "kk": "Жазба 1-255 таңба болуы керек"},
+"Only a Manager can open reports": {"ru": "Это доступно только менеджеру", "kk": "Бұл тек менеджерге қолжетімді"},
+"Only for client accounts": {"ru": "Только для клиентских аккаунтов", "kk": "Тек клиент аккаунттары үшін"},
+"Password must be 8-72 characters": {"ru": "Пароль - от 8 до 72 символов", "kk": "Құпиясөз 8-72 таңба болуы керек"},
+"Password must contain at least one letter and one digit": {"ru": "В пароле должна быть хотя бы одна буква и одна цифра", "kk": "Құпиясөзде кемінде бір әріп және бір сан болуы керек"},
+"Payment declined - nothing was saved": {"ru": "Оплата отклонена - ничего не сохранено", "kk": "Төлем қабылданбады - ештеңе сақталмады"},
+"Phone must look like +7 700 000 01 01": {"ru": "Телефон в формате +7 700 000 01 01", "kk": "Телефон +7 700 000 01 01 пішімінде болуы керек"},
+"Please log in": {"ru": "Пожалуйста, войдите", "kk": "Кіріңіз"},
+"Price must be a positive number": {"ru": "Цена должна быть положительным числом", "kk": "Баға оң сан болуы керек"},
+"Product name must be 2-80 characters": {"ru": "Название товара - от 2 до 80 символов", "kk": "Тауар атауы 2-80 таңба болуы керек"},
+"Product not found": {"ru": "Товар не найден", "kk": "Тауар табылмады"},
+"Request an SMS verification code first": {"ru": "Сначала запросите SMS-код", "kk": "Алдымен SMS код сұраңыз"},
+"SMS code has expired - request a new one": {"ru": "SMS-код истёк - запросите новый", "kk": "SMS кодтың мерзімі өтті - жаңасын сұраңыз"},
+"SMS gateway returned an error": {"ru": "SMS-сервис вернул ошибку", "kk": "SMS қызметі қате қайтарды"},
+"Session expired - please log in again": {"ru": "Сессия истекла - войдите снова", "kk": "Сессия аяқталды - қайта кіріңіз"},
+"Stock quantity must be a whole number (0-100000)": {"ru": "Остаток - целое число (0-100000)", "kk": "Қоймадағы саны бүтін сан болуы керек (0-100000)"},
+"The shop must keep at least one Manager": {"ru": "В магазине должен остаться хотя бы один менеджер", "kk": "Дүкенде кемінде бір менеджер қалуы керек"},
+"This is already your phone number": {"ru": "Это уже ваш номер телефона", "kk": "Бұл сіздің қазіргі нөміріңіз"},
+"This phone already has an account - please log in": {"ru": "Для этого номера уже есть аккаунт - войдите", "kk": "Бұл нөмірде аккаунт бар - кіріңіз"},
+"This phone belongs to another customer - ask the cashier": {"ru": "Этот номер принадлежит другому клиенту - обратитесь к кассиру", "kk": "Бұл нөмір басқа клиентке тиесілі - кассирге хабарласыңыз"},
+"This phone is already in the shop's records - ask the cashier to open your account": {"ru": "Этот номер уже есть в базе магазина - попросите кассира открыть вам аккаунт", "kk": "Бұл нөмір дүкен базасында бар - кассирден аккаунт ашуды сұраңыз"},
+"This product is in old purchases and cannot be deleted. Set its stock to 0 instead": {"ru": "Этот товар есть в прошлых покупках, его нельзя удалить. Поставьте остаток 0", "kk": "Бұл тауар бұрынғы сатып алуларда бар, оны жоюға болмайды. Оның орнына қоймадағы санын 0 етіңіз"},
+"This user has purchases or notes in the history and cannot be deleted": {"ru": "У этого пользователя есть покупки или заметки в истории, его нельзя удалить", "kk": "Бұл пайдаланушының тарихта сатып алулары немесе жазбалары бар, оны жоюға болмайды"},
+"This username is already taken": {"ru": "Этот логин уже занят", "kk": "Бұл пайдаланушы аты бос емес"},
+"Too many wrong SMS codes - request a new code": {"ru": "Слишком много неверных SMS-кодов - запросите новый код", "kk": "SMS код тым көп рет қате енгізілді - жаңа код сұраңыз"},
+"Type at least 2 characters": {"ru": "Введите хотя бы 2 символа", "kk": "Кемінде 2 таңба енгізіңіз"},
+"User not found": {"ru": "Пользователь не найден", "kk": "Пайдаланушы табылмады"},
+"Username: 3-30 characters, small letters, digits or _": {"ru": "Логин: 3-30 символов, строчные буквы, цифры или _", "kk": "Пайдаланушы аты: 3-30 таңба, кіші әріптер, сандар немесе _"},
+"Wrong SMS verification code": {"ru": "Неверный SMS-код", "kk": "SMS код қате"},
+"Wrong or missing shop code - ask your manager": {"ru": "Неверный или пустой код магазина - спросите менеджера", "kk": "Дүкен коды қате немесе бос - менеджерден сұраңыз"},
+"Wrong phone or password": {"ru": "Неверный телефон или пароль", "kk": "Телефон немесе құпиясөз қате"},
+"Wrong username or password": {"ru": "Неверный логин или пароль", "kk": "Пайдаланушы аты немесе құпиясөз қате"},
+"You cannot change your own role": {"ru": "Нельзя изменить собственную роль", "kk": "Өз рөліңізді өзгертуге болмайды"},
+"You cannot delete your own account": {"ru": "Нельзя удалить собственный аккаунт", "kk": "Өз аккаунтыңызды жоюға болмайды"},
+"customer_id must be a number": {"ru": "ID клиента должен быть числом", "kk": "Клиент ID сан болуы керек"},
+"month must look like 2026-10": {"ru": "Месяц в формате 2026-10", "kk": "Ай 2026-10 пішімінде болуы керек"},
+"payment must be 'approved' or 'declined'": {"ru": "Оплата: только «одобрена» или «отклонена»", "kk": "Төлем: тек «мақұлданды» немесе «қабылданбады»"},
+"points_to_use must be a whole number, 0 or more": {"ru": "Баллы для списания - целое число от 0", "kk": "Жұмсалатын балл 0-ден бастап бүтін сан болуы керек"},
+"role must be 'Employee' or 'Manager'": {"ru": "Роль: «Сотрудник» или «Менеджер»", "kk": "Рөлі: «Қызметкер» немесе «Менеджер»"},
+"source_id and target_id must be numbers": {"ru": "ID клиентов должны быть числами", "kk": "Клиент ID сандар болуы керек"},
+"Send customer_id and a list of items with product_id and quantity (1-100)": {"ru": "Выберите клиента и товары (количество 1-100)", "kk": "Клиент пен тауарларды таңдаңыз (саны 1-100)"},
+"Server error": {"ru": "Ошибка сервера", "kk": "Сервер қатесі"},
+"Product '{0}' already exists": {"ru": "Товар «{0}» уже существует", "kk": "«{0}» тауары бұрыннан бар"},
+"Not enough stock for {0}": {"ru": "Недостаточно на складе: {0}", "kk": "Қоймада жеткіліксіз: {0}"},
+"Please wait {0}s before requesting another SMS code": {"ru": "Подождите {0} с перед новым запросом SMS-кода", "kk": "Жаңа SMS код сұрамас бұрын {0} с күтіңіз"},
+"Too many wrong attempts. Try again in {0} minute(s)": {"ru": "Слишком много неверных попыток. Повторите через {0} мин.", "kk": "Қате әрекеттер тым көп. {0} минуттан кейін қайталаңыз"},
+"Too many wrong shop codes. Try again in {0} minute(s)": {"ru": "Слишком много неверных кодов магазина. Повторите через {0} мин.", "kk": "Дүкен коды тым көп рет қате енгізілді. {0} минуттан кейін қайталаңыз"},
+"A customer with the phone {0} already exists - find them by phone": {"ru": "Клиент с телефоном {0} уже есть - найдите его по телефону", "kk": "{0} телефоны бар клиент бұрыннан бар - оны телефон бойынша табыңыз"},
+"Product {0} not found": {"ru": "Товар {0} не найден", "kk": "{0} тауары табылмады"},
+"Points can pay at most {0}% of the discounted bill (max {1} points)": {"ru": "Баллами можно оплатить не более {0}% чека со скидкой (макс. {1} баллов)", "kk": "Баллмен жеңілдіктегі чектің ең көбі {0}% төлеуге болады (ең көбі {1} балл)"},
+"Could not send the SMS ({0})": {"ru": "Не удалось отправить SMS ({0})", "kk": "SMS жіберу мүмкін болмады ({0})"}
 };
-let LANG = "en";
+let LANG = "en", langReady = false;   // langReady: the page has loaded, so a language switch can redraw the dynamic parts
 function t(en){ return (LANG !== "en" && TR[en] && TR[en][LANG]) || en; }
+function tf(en, ...args){ return t(en).replace(/\{(\d+)\}/g, (m, i) => args[i] ?? m); }   // t() with values: tf("Product {0} added", name)
+function ptsLabel(n){            // "121 pts" in the chosen language (Russian needs the right word form)
+  if(LANG === "ru"){ const a = Math.abs(n) % 100, b = a % 10; return n + " " + (a > 10 && a < 20 ? "баллов" : b === 1 ? "балл" : b >= 2 && b <= 4 ? "балла" : "баллов"); }
+  return n + " " + t("pts");
+}
+// app.py answers in English. Fixed messages are keys in TR; messages with a value inside are matched here.
+const SERVER_MSG = [
+  [/^Product '(.+)' already exists$/, "Product '{0}' already exists"],
+  [/^Not enough stock for (.+)$/, "Not enough stock for {0}"],
+  [/^Please wait (\d+)s before requesting another SMS code$/, "Please wait {0}s before requesting another SMS code"],
+  [/^Too many wrong attempts\. Try again in (\d+) minute\(s\)$/, "Too many wrong attempts. Try again in {0} minute(s)"],
+  [/^Too many wrong shop codes\. Try again in (\d+) minute\(s\)$/, "Too many wrong shop codes. Try again in {0} minute(s)"],
+  [/^A customer with the phone (.+) already exists - find them by phone$/, "A customer with the phone {0} already exists - find them by phone"],
+  [/^Product (\d+) not found$/, "Product {0} not found"],
+  [/^Points can pay at most (\d+)% of the discounted bill \(max (\d+) points\)$/, "Points can pay at most {0}% of the discounted bill (max {1} points)"],
+  [/^(?:Failed to send SMS via |)(Mobizon|SMSC|Twilio|SMSC\.kz)[ :].*$/, "Could not send the SMS ({0})"],
+];
+function trServer(msg){
+  if(!msg || LANG === "en" || TR[msg]) return t(msg);
+  for(const [re, tpl] of SERVER_MSG){ const m = msg.match(re); if(m) return tf(tpl, ...m.slice(1)); }
+  return msg;
+}
 function applyLang(){
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {acceptNode: n => n.parentNode && ["SCRIPT","STYLE","OPTION"].includes(n.parentNode.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
   for(let n; (n = w.nextNode());){
@@ -806,7 +956,19 @@ function applyLang(){
   document.querySelectorAll("#ar option").forEach(o => { o.textContent = t(o.value); });   // role names; the value stays English for the server
   document.documentElement.lang = LANG;
 }
-function setLang(l){ LANG = ["en","ru","kk"].includes(l) ? l : "en"; try{ localStorage.setItem("lang", LANG); }catch(e){} applyLang(); }
+function setLang(l){ LANG = ["en","ru","kk"].includes(l) ? l : "en"; try{ localStorage.setItem("lang", LANG); }catch(e){} if(langReady) redrawDynamic(); applyLang(); }
+function redrawDynamic(){         // texts made by JavaScript are drawn again in the new language
+  redrawMessages();
+  if(clientState && !$("clientApp").classList.contains("hidden")) return renderClient();
+  if($("app").classList.contains("hidden")) return;
+  if(staffUser) drawWho();
+  fillCategoryFilter(); drawProducts();
+  if(customer){ drawCustomerLine(); drawHistory(); }
+  if(lastReport) drawReport();
+  if(lastDups) drawDuplicates();
+  if($("usrOut").innerHTML) drawUsers();
+  drawProductAdmin();
+}
 (function(){ let l = "en"; try{ l = localStorage.getItem("lang") || "en"; }catch(e){} $("lang").value = ["en","ru","kk"].includes(l) ? l : "en"; setLang($("lang").value); })();
 
 // ---------- search customers by name or phone ----------
@@ -816,30 +978,34 @@ async function searchCustomers(){
     $("cres").innerHTML = rows.length ? rows.map(r => `<button type="button" class="secondary" style="margin:4px 4px 0 0" data-phone="${esc(r.phone)}">${esc(r.full_name)} - ${esc(r.phone)} (ID ${r.customer_id})</button>`).join("")
                                       : `<div class="msg">${esc(t("No customers found"))}</div>`;
     $("cres").querySelectorAll("button[data-phone]").forEach(b => b.onclick = () => { $("phone").value = b.dataset.phone; $("cres").innerHTML = ""; findCustomer(); });
-  }catch(e){ show("cres", esc(e.message), true); }
+  }catch(e){ show("cres", errText(e), true); }
 }
 // ---------- manager: merge duplicate customers ----------
 async function mergeCustomers(){
   if(!confirm(t("Merge these two customers? This cannot be undone."))) return;
   try{
     const r = await api("/api/admin/merge-customers",{method:"POST",body:JSON.stringify({source_id:$("mgSrc").value,target_id:$("mgTgt").value})});
-    show("mgMsg", `${esc(t("Customers merged"))}: <b>${esc(r.customer.full_name)}</b> (ID ${r.customer.customer_id}), ${r.customer.loyalty_points} pts`);
+    show("mgMsg", () => `${esc(t("Customers merged"))}: <b>${esc(r.customer.full_name)}</b> (ID ${r.customer.customer_id}), ${esc(ptsLabel(r.customer.loyalty_points))}`);
     $("mgSrc").value = $("mgTgt").value = "";
     if($("dupOut").innerHTML) loadDuplicates();
-  }catch(e){ show("mgMsg", esc(e.message), true); }
+  }catch(e){ show("mgMsg", errText(e), true); }
 }
 async function loadDuplicates(){
   try{
-    const rows = await api("/api/admin/duplicates");
-    if(!rows.length) return show("dupOut", esc(t("No possible duplicates")));
+    lastDups = await api("/api/admin/duplicates");
+    drawDuplicates();
+  }catch(e){ lastDups = null; show("dupOut", errText(e), true); }
+}
+function drawDuplicates(){
+    const rows = lastDups;
+    if(!rows.length) return show("dupOut", () => esc(t("No possible duplicates")));
     $("dupOut").innerHTML = `<small>${esc(t("Same name or same e-mail. Check with the customer first: two different people can have the same name."))}</small>`
       + "<div class='table-wrap'><table><tr>" + ["Keep","Duplicate","Why",""].map(h => `<th>${esc(t(h))}</th>`).join("") + "</tr>"
-      + rows.map(r => `<tr><td>${esc(r.full_name)} (ID ${r.keep_id})<br><small>${esc(r.old_phone)}, ${r.keep_points} pts</small></td>
-          <td>${esc(r.duplicate_name)} (ID ${r.duplicate_id})<br><small>${esc(r.new_phone)}, ${r.duplicate_points} pts</small></td>
+      + rows.map(r => `<tr><td>${esc(r.full_name)} (ID ${r.keep_id})<br><small>${esc(r.old_phone)}, ${esc(ptsLabel(r.keep_points))}</small></td>
+          <td>${esc(r.duplicate_name)} (ID ${r.duplicate_id})<br><small>${esc(r.new_phone)}, ${esc(ptsLabel(r.duplicate_points))}</small></td>
           <td><small>${esc(t(r.reason))}</small></td>
           <td><button class="secondary" onclick="$('mgSrc').value=${r.duplicate_id}; $('mgTgt').value=${r.keep_id}; $('mgSrc').focus()">${esc(t("Select"))}</button></td></tr>`).join("")
       + "</table></div>";
-  }catch(e){ show("dupOut", esc(e.message), true); }
 }
 async function logout(){ await api("/api/logout",{method:"POST",body:"{}"}); location.reload(); }
 let allProducts = [], qty = {};     // allProducts: full list (prices for the total); products: what the search shows; qty: chosen quantities
@@ -895,11 +1061,11 @@ async function addProduct(){
         stock_qty: $("ps").value === "" ? 0 : $("ps").value
       })
     });
-    show("prdMsg", `Product <b>${esc(p.product_name)}</b> ($${p.price.toFixed(2)}, stock: ${p.stock_qty}) added`);
+    show("prdMsg", () => `${tf("Product {0} added", `<b>${esc(p.product_name)}</b>`)} ($${p.price.toFixed(2)}, ${esc(t("In stock"))}: ${p.stock_qty})`);
     $("pn").value = $("pc").value = $("pp").value = $("ps").value = "";
     await refreshProducts();
   }catch(e){
-    show("prdMsg", esc(e.message), true);
+    show("prdMsg", errText(e), true);
   }
 }
 // ---------- Manager: edit and delete products (Update / Delete of the admin panel) ----------
@@ -917,7 +1083,7 @@ function editProduct(id){
   editProductId = id;
   $("pn").value = p.product_name; $("pc").value = p.category || ""; $("pp").value = p.price.toFixed(2); $("ps").value = p.stock_qty;
   $("prdSave").textContent = "Save changes"; $("prdCancel").classList.remove("hidden");
-  show("prdMsg", `${esc(t("Editing product"))} <b>${esc(p.product_name)}</b> (ID ${p.product_id})`);
+  show("prdMsg", () => `${esc(t("Editing product"))} <b>${esc(p.product_name)}</b> (ID ${p.product_id})`);
   applyLang(); $("pn").focus();
 }
 function cancelProductEdit(){
@@ -932,9 +1098,9 @@ async function saveProduct(){
     const p = await api("/api/products/" + editProductId, {method:"PUT", body: JSON.stringify({
       product_name: $("pn").value, category: $("pc").value, price: $("pp").value, stock_qty: $("ps").value === "" ? 0 : $("ps").value })});
     cancelProductEdit();
-    show("prdMsg", `${esc(t("Product updated"))}: <b>${esc(p.product_name)}</b> ($${p.price.toFixed(2)}, ${esc(t("In stock"))}: ${p.stock_qty})`);
+    show("prdMsg", () => `${esc(t("Product updated"))}: <b>${esc(p.product_name)}</b> ($${p.price.toFixed(2)}, ${esc(t("In stock"))}: ${p.stock_qty})`);
     await refreshProducts();
-  }catch(e){ show("prdMsg", esc(e.message), true); }
+  }catch(e){ show("prdMsg", errText(e), true); }
 }
 async function deleteProduct(id){
   const p = allProducts.find(x => x.product_id === id);
@@ -942,39 +1108,46 @@ async function deleteProduct(id){
   try{
     await api("/api/products/" + id, {method:"DELETE"});
     if(editProductId === id) cancelProductEdit();
-    show("prdMsg", `${esc(t("Product deleted"))}: <b>${esc(p ? p.product_name : id)}</b>`);
+    show("prdMsg", () => `${esc(t("Product deleted"))}: <b>${esc(p ? p.product_name : id)}</b>`);
     await refreshProducts();
-  }catch(e){ show("prdMsg", esc(e.message), true); }
+  }catch(e){ show("prdMsg", errText(e), true); }
 }
 function items(){ return Object.keys(qty).map(id=>({product_id:+id, quantity:qty[id]})).filter(x=>x.quantity>0); }
 function recalc(){ // display only - the server calculates the real total, the real limit and the real points
   const total = items().reduce((s,x)=>s+x.quantity*allProducts.find(p=>p.product_id===x.product_id).price,0);
   $("total").textContent = total.toFixed(2);
-  if(!rules){ $("ptsHint").textContent = "(points rules not available - update app.py)"; $("toPay").textContent = total.toFixed(2); return; }
+  if(!rules){ $("ptsHint").textContent = t("(points rules not available - update app.py)"); $("toPay").textContent = total.toFixed(2); return; }
   const value = parseFloat(rules.point_value), share = parseFloat(rules.max_redeem_share);
   const maxByShare = Math.floor(Math.round(total*100)*share/Math.round(value*100) + 1e-6);   // whole cents, same as the server
   const maxUse = customer ? Math.max(0, Math.min(customer.loyalty_points, maxByShare)) : 0;
   $("ptsHint").textContent = customer
-    ? `(max ${maxUse} points now: balance ${customer.loyalty_points} = $${(customer.loyalty_points*value).toFixed(2)}, limit ${Math.round(share*100)}% of the bill; 100 points = $1)`
-    : "(find the customer first)";
+    ? tf("(max {0} points now: balance {1} = ${2}, limit {3}% of the bill; 100 points = $1)", maxUse, customer.loyalty_points, (customer.loyalty_points*value).toFixed(2), Math.round(share*100))
+    : t("(find the customer first)");
   const use = Math.max(0, parseInt($("usePts").value || "0", 10) || 0);
   $("toPay").textContent = Math.max(0, total - use*value).toFixed(2);
 }
 async function loadHistory(id){ // points history: every earn (+) and every spend (-) of this customer
   try{
-    const rows = await api("/api/points-log?customer_id="+id);
-    $("hist").innerHTML = rows.length
-      ? "<p style='margin:14px 0 4px'><small>Points history (newest first)</small></p>"
-        + table(rows.map(r=>({When:r.created_at, Change:(r.points_change>0?"+":"")+r.points_change, Reason:r.reason, Purchase:r.purchase_id ?? ""})))
-      : "";
-  }catch(e){ $("hist").innerHTML = ""; }
+    histRows = await api("/api/points-log?customer_id="+id);
+    drawHistory();
+  }catch(e){ histRows = []; $("hist").innerHTML = ""; }
+}
+function drawHistory(){
+  $("hist").innerHTML = histRows.length
+    ? `<p style='margin:14px 0 4px'><small>${esc(t("Points history (newest first)"))}</small></p>`
+      + table(histRows.map(r=>({When:r.created_at, Change:(r.points_change>0?"+":"")+r.points_change, Reason:t(r.reason), Purchase:r.purchase_id ?? ""})))
+    : "";
 }
 async function findCustomer(clear=true){
-  customer = null; $("hist").innerHTML = ""; if(clear) show("payMsg","");
+  customer = null; histRows = []; $("hist").innerHTML = ""; if(clear) show("payMsg","");
   try{ const c = await api("/api/customer?phone="+encodeURIComponent($("phone").value.trim())); customer = c;
     recalc(); loadHistory(c.customer_id);
-    show("custMsg", `<b>${esc(c.full_name)}</b> (ID ${c.customer_id}) - ${esc(c.phone)} - loyalty points: <b>${c.loyalty_points}</b>`+(c.email?` - ${esc(c.email)}`:"")); }
-  catch(e){ show("custMsg", esc(e.message), true); recalc(); }
+    drawCustomerLine(); }
+  catch(e){ show("custMsg", errText(e), true); recalc(); }
+}
+function drawCustomerLine(){
+  const c = customer;
+  show("custMsg", () => `<b>${esc(c.full_name)}</b> (ID ${c.customer_id}) - ${esc(c.phone)} - ${esc(t("loyalty points"))}: <b>${c.loyalty_points}</b>`+(c.email?` - ${esc(c.email)}`:""));
 }
 function toggleNewCust(){ $("ncBox").classList.toggle("hidden"); show("ncMsg",""); }
 async function addCustomer(){ // the server checks the phone, the name and duplicates; this only shows the answer
@@ -983,47 +1156,53 @@ async function addCustomer(){ // the server checks the phone, the name and dupli
     $("ncName").value = $("ncPhone").value = $("ncEmail").value = "";
     $("phone").value = c.phone;
     await findCustomer();                                   // find the new customer by phone, ready for a purchase
-    show("ncMsg", `Customer <b>${esc(c.full_name)}</b> created: ${esc(c.phone)}`);
-  }catch(e){ show("ncMsg", esc(e.message), true); }
+    show("ncMsg", () => tf("Customer {0} created: {1}", `<b>${esc(c.full_name)}</b>`, esc(c.phone)));
+  }catch(e){ show("ncMsg", errText(e), true); }
 }
 async function pay(result){
-  if(!customer) return show("payMsg",esc(t("Find the customer first")),true);
-  if(!items().length) return show("payMsg",esc(t("Add at least one product")),true);
+  if(!customer) return show("payMsg", () => esc(t("Find the customer first")),true);
+  if(!items().length) return show("payMsg", () => esc(t("Add at least one product")),true);
   try{
     const r = await api("/api/purchase",{method:"POST",body:JSON.stringify({customer_id:customer.customer_id,items:items(),payment:result,points_to_use:parseInt($("usePts").value||"0",10)||0})});
-    show("payMsg", `Saved. Receipt ${esc(r.payment_ref)} - total <b>$${r.total.toFixed(2)}</b> - points used <b>${r.points_used}</b> - paid in money <b>$${r.amount_to_pay.toFixed(2)}</b> - points earned <b>${r.points_earned}</b> - new balance <b>${r.loyalty_points}</b>`);
+    show("payMsg", () => tf("Saved. Receipt {0} - total {1} - points used {2} - paid in money {3} - points earned {4} - new balance {5}",
+      esc(r.payment_ref), `<b>$${r.total.toFixed(2)}</b>`, `<b>${r.points_used}</b>`, `<b>$${r.amount_to_pay.toFixed(2)}</b>`, `<b>${r.points_earned}</b>`, `<b>${r.loyalty_points}</b>`));
     $("usePts").value = 0; qty = {};
     await refreshProducts(); findCustomer(false);
-  }catch(e){ show("payMsg", esc(e.message), true); await refreshProducts(); }
+  }catch(e){ show("payMsg", errText(e), true); await refreshProducts(); }
 }
-function table(rows){ if(!rows.length) return "<div class='msg'>No rows</div>";
-  const k = Object.keys(rows[0]); return "<div class='table-wrap'><table><tr>"+k.map(x=>`<th>${esc(x)}</th>`).join("")+"</tr>"+rows.map(r=>"<tr>"+k.map(x=>`<td>${esc(r[x])}</td>`).join("")+"</tr>").join("")+"</table></div>"; }
-async function top3(){ try{ $("repOut").innerHTML = table(await api("/api/report/top?month="+encodeURIComponent($("month").value))); }catch(e){ show("repOut", esc(e.message), true); } }
-async function check(){ try{ const r = await api("/api/report/check"); $("repOut").innerHTML = r.mismatches.length ? table(r.mismatches) : "<div class='msg'>All totals match the item lines (0 mismatches)</div>"; }catch(e){ show("repOut", esc(e.message), true); } }
+const COLS = {customer_id:"Customer ID", full_name:"Full name", phone:"Phone", visits:"Visits", total_spent:"Total spent ($)",
+              purchase_id:"Purchase ID", total_amount:"Receipt total ($)", items_sum:"Sum of item lines ($)"};   // database column -> title
+function table(rows){ if(!rows.length) return `<div class='msg'>${esc(t("No rows"))}</div>`;
+  const k = Object.keys(rows[0]); return "<div class='table-wrap'><table><tr>"+k.map(x=>`<th>${esc(t(COLS[x] || x))}</th>`).join("")+"</tr>"+rows.map(r=>"<tr>"+k.map(x=>`<td>${esc(r[x])}</td>`).join("")+"</tr>").join("")+"</table></div>"; }
+async function top3(){ try{ lastReport = await api("/api/report/top?month="+encodeURIComponent($("month").value)); drawReport(); }catch(e){ lastReport = null; show("repOut", errText(e), true); } }
+async function check(){ try{ lastReport = (await api("/api/report/check")).mismatches; lastReport.isCheck = true; drawReport(); }catch(e){ lastReport = null; show("repOut", errText(e), true); } }
+function drawReport(){
+  $("repOut").innerHTML = lastReport.isCheck && !lastReport.length ? `<div class='msg'>${esc(t("All totals match the item lines (0 mismatches)"))}</div>` : table(lastReport);
+}
 function toggleReg(on){ $("regBox").classList.toggle("hidden", !on); $("loginBox").classList.toggle("hidden", on); show("regMsg",""); }
 async function register(){ // the server checks everything again; these checks only give a faster answer
-  if($("rp").value !== $("rp2").value) return show("regMsg","Passwords do not match",true);
+  if($("rp").value !== $("rp2").value) return show("regMsg", () => esc(t("Passwords do not match")),true);
   try{
     const r = await api("/api/register",{method:"POST",body:JSON.stringify({full_name:$("rn").value,username:$("ru").value,password:$("rp").value,shop_code:$("rcode").value.trim()})});
     const u = await api("/api/login",{method:"POST",body:JSON.stringify({username:r.username,password:$("rp").value})});
     $("regBox").classList.add("hidden"); start(u);
-  }catch(e){ show("regMsg", esc(e.message), true); }
+  }catch(e){ show("regMsg", errText(e), true); }
 }
 async function changePw(){
-  if($("np").value !== $("np2").value) return show("pwMsg","New passwords do not match",true);
+  if($("np").value !== $("np2").value) return show("pwMsg", () => esc(t("New passwords do not match")),true);
   try{ await api("/api/password",{method:"POST",body:JSON.stringify({current_password:$("cp").value,new_password:$("np").value})});
-    show("pwMsg","Password changed"); $("cp").value=$("np").value=$("np2").value=""; }
-  catch(e){ show("pwMsg", esc(e.message), true); }
+    show("pwMsg", () => esc(t("Password changed"))); $("cp").value=$("np").value=$("np2").value=""; }
+  catch(e){ show("pwMsg", errText(e), true); }
 }
 async function addUser(){
   try{ const r = await api("/api/users",{method:"POST",body:JSON.stringify({full_name:$("an").value,username:$("au").value,password:$("ap").value,role:$("ar").value})});
-    show("usrMsg",`User <b>${esc(r.username)}</b> (${esc(r.role)}) created`); $("an").value=$("au").value=$("ap").value=""; listUsers(); }
-  catch(e){ show("usrMsg", esc(e.message), true); }
+    show("usrMsg", () => tf("User {0} ({1}) created", `<b>${esc(r.username)}</b>`, esc(t(r.role)))); $("an").value=$("au").value=$("ap").value=""; listUsers(); }
+  catch(e){ show("usrMsg", errText(e), true); }
 }
 // ---------- Manager: list, edit and delete users (Read / Update / Delete of the admin panel) ----------
 let usersCache = [], editUserId = null;
 async function listUsers(){
-  try{ usersCache = await api("/api/users"); drawUsers(); }catch(e){ show("usrMsg", esc(e.message), true); }
+  try{ usersCache = await api("/api/users"); drawUsers(); }catch(e){ show("usrMsg", errText(e), true); }
 }
 function drawUsers(){
   $("usrOut").innerHTML = "<div class='table-wrap'><table><tr><th>ID</th><th>Full name</th><th>Username</th><th>Role</th><th></th></tr>" +
@@ -1038,7 +1217,7 @@ function editUser(id){
   $("an").value = u.full_name; $("au").value = u.username; $("au").disabled = true; $("ap").value = ""; $("ar").value = u.role;
   $("ap").dataset.enPh = "New password (optional)";
   $("usrSave").textContent = "Save changes"; $("usrCancel").classList.remove("hidden");
-  show("usrMsg", `${esc(t("Editing user"))} <b>${esc(u.username)}</b>`);
+  show("usrMsg", () => `${esc(t("Editing user"))} <b>${esc(u.username)}</b>`);
   applyLang(); $("an").focus();
 }
 function cancelUserEdit(){
@@ -1053,9 +1232,9 @@ async function saveUser(){
   try{
     const r = await api("/api/users/" + editUserId, {method:"PUT", body: JSON.stringify({full_name:$("an").value, role:$("ar").value, password:$("ap").value})});
     cancelUserEdit();
-    show("usrMsg", `${esc(t("User updated"))}: <b>${esc(r.username)}</b> (${esc(t(r.role))})`);
+    show("usrMsg", () => `${esc(t("User updated"))}: <b>${esc(r.username)}</b> (${esc(t(r.role))})`);
     await listUsers();
-  }catch(e){ show("usrMsg", esc(e.message), true); }
+  }catch(e){ show("usrMsg", errText(e), true); }
 }
 async function deleteUser(id){
   const u = usersCache.find(x => x.employee_id === id);
@@ -1063,9 +1242,9 @@ async function deleteUser(id){
   try{
     await api("/api/users/" + id, {method:"DELETE"});
     if(editUserId === id) cancelUserEdit();
-    show("usrMsg", `${esc(t("User deleted"))}: <b>${esc(u ? u.username : id)}</b>`);
+    show("usrMsg", () => `${esc(t("User deleted"))}: <b>${esc(u ? u.username : id)}</b>`);
     await listUsers();
-  }catch(e){ show("usrMsg", esc(e.message), true); }
+  }catch(e){ show("usrMsg", errText(e), true); }
 }
 
 function toggleClient(mode){ // 'login' | 'reg' | 'off'
@@ -1082,16 +1261,16 @@ function startSmsCooldown(sec){
   const btn = $("sendSmsBtn");
   let left = sec;
   btn.disabled = true;
-  btn.textContent = `Resend (${left}s)`;
+  btn.textContent = tf("Resend ({0}s)", left);
   smsTimer = setInterval(()=>{
     left -= 1;
     if(left <= 0){
       clearInterval(smsTimer);
       smsTimer = null;
       btn.disabled = false;
-      btn.textContent = "Send SMS code";
+      btn.textContent = "Send SMS code"; applyLang();
     } else {
-      btn.textContent = `Resend (${left}s)`;
+      btn.textContent = tf("Resend ({0}s)", left);
     }
   }, 1000);
 }
@@ -1099,23 +1278,22 @@ function startSmsCooldown(sec){
 async function sendClientSms(){
   const phone = $("crPhone").value.trim();
   if(!phone){
-    $("smsStatus").innerHTML = `<div class="sms-badge err">Enter your phone number first</div>`;
+    show("smsStatus", () => esc(t("Enter your phone number first")), true, "sms-badge");
     return;
   }
   try{
     const r = await api("/api/client/send-sms", {method:"POST", body:JSON.stringify({phone})});
-    const extra = r.demo_code ? ` &middot; Demo SMS code: <b>${esc(r.demo_code)}</b>` : " &middot; Check your phone messages";
-    $("smsStatus").innerHTML = `<div class="sms-badge">SMS sent to <b>${esc(r.phone)}</b> (valid 5 min)${extra}</div>`;
+    smsBadge("smsStatus", r);
     $("crSmsCode").focus();
     startSmsCooldown(30);
   }catch(e){
-    $("smsStatus").innerHTML = `<div class="sms-badge err">${esc(e.message)}</div>`;
+    show("smsStatus", errText(e), true, "sms-badge");
   }
 }
 
 async function clientSignup(){ // the server checks everything again; these checks only give a faster answer
-  if($("crPw").value !== $("crPw2").value) return show("crMsg","Passwords do not match",true);
-  if(!$("crSmsCode").value.trim()) return show("crMsg","Enter the 6-digit SMS verification code",true);
+  if($("crPw").value !== $("crPw2").value) return show("crMsg", () => esc(t("Passwords do not match")),true);
+  if(!$("crSmsCode").value.trim()) return show("crMsg", () => esc(t("Enter the 6-digit SMS verification code")),true);
   try{
     const u = await api("/api/client/register",{
       method:"POST",
@@ -1128,16 +1306,17 @@ async function clientSignup(){ // the server checks everything again; these chec
       })
     });
     start(u);
-  }catch(e){ show("crMsg", esc(e.message), true); }
+  }catch(e){ show("crMsg", errText(e), true); }
 }
 async function clientLogin(){
   try{ const u = await api("/api/client/login",{method:"POST",body:JSON.stringify({phone:$("clPhone").value,password:$("clPw").value})}); start(u); }
-  catch(e){ show("clLoginMsg", esc(e.message), true); }
+  catch(e){ show("clLoginMsg", errText(e), true); }
 }
 
 function renderClientHistory(rows){
   if(!rows.length){
-    $("clHist").innerHTML = "<div class='msg'>No points transactions for this filter yet. Show your phone number at checkout to earn 3% cashback!</div>";
+    const pct = clientState ? Math.round(parseFloat(clientState.rInfo.points_rate || "0.03") * 100) : 3;
+    $("clHist").innerHTML = `<div class='msg'>${esc(tf("No points transactions for this filter yet. Show your phone number at checkout to earn {0}% cashback!", pct))}</div>`;
     return;
   }
   const html = rows.map(r => {
@@ -1145,99 +1324,108 @@ function renderClientHistory(rows){
     const badge = isPos ? `<span class="badge-plus">+${r.points_change}</span>` : `<span class="badge-minus">${r.points_change}</span>`;
     const val = `$${(Math.abs(r.points_change)/100).toFixed(2)}`;
     const purchase = r.purchase_id ? `#${r.purchase_id}` : "&mdash;";
-    return `<tr><td>${esc(r.created_at)}</td><td>${badge}</td><td>${val}</td><td>${esc(r.reason)}</td><td>${purchase}</td></tr>`;
+    return `<tr><td>${esc(r.created_at)}</td><td>${badge}</td><td>${val}</td><td>${esc(t(r.reason))}</td><td>${purchase}</td></tr>`;
   }).join("");
-  $("clHist").innerHTML = `<div class="table-wrap"><table><thead><tr><th>Date &amp; time</th><th>Points</th><th>Value</th><th>Reason</th><th>Receipt ID</th></tr></thead><tbody>${html}</tbody></table></div>`;
+  $("clHist").innerHTML = `<div class="table-wrap"><table><thead><tr>${["Date & time","Points","Value","Reason","Receipt ID"].map(h => `<th>${esc(t(h))}</th>`).join("")}</tr></thead><tbody>${html}</tbody></table></div>`;
 }
 
 function filterClientHist(type, btn){
   document.querySelectorAll("#clFilters .chip").forEach(c=>c.classList.remove("active"));
   if(btn) btn.classList.add("active");
-  const filtered = type === "all" ? clientRows : clientRows.filter(r => r.reason === type);
-  renderClientHistory(filtered);
+  clientFilter = type;
+  renderClientHistory(type === "all" ? clientRows : clientRows.filter(r => r.reason === type));
 }
 
 async function startClient(u){
   ["loginBox","regBox","clLoginBox","clRegBox","app","authSwitch"].forEach(id=>$(id).classList.add("hidden"));
   $("clientApp").classList.remove("hidden");
-  $("clWho").innerHTML = `Welcome, <b>${esc(u.name)}</b> <small>(Client loyalty portal)</small>`;
   const me = await api("/api/client/me");
   let rInfo = {points_rate:"0.03", point_value:"0.01", max_redeem_share:"0.30", max_earn_per_purchase:5000};
   try{ rInfo = await api("/api/rules"); }catch(e){}
+  try{ clientRows = await api("/api/client/points"); }catch(e){ clientRows = []; }
+  clientState = {u, me, rInfo};
+  renderClient();
+}
+
+function renderClient(){       // the whole client cabinet; drawn again when the language changes
+  const {u, me, rInfo} = clientState;
   const ptVal = parseFloat(rInfo.point_value || "0.01");
   const usdBalance = (me.loyalty_points * ptVal).toFixed(2);
+  $("clWho").innerHTML = `${esc(t("Welcome"))}, <b>${esc(u.name)}</b> <small>(${esc(t("Client loyalty portal"))})</small>`;
 
   $("clHero").innerHTML = `
     <div class="client-hero">
       <div>
         <h2>${esc(me.full_name)}</h2>
-        <div class="sub">Phone: <b>${esc(me.phone)}</b> &middot; E-mail: <b>${esc(me.email || "-")}</b></div>
-        <div class="sub" style="margin-top:6px">Show your phone number at the cashier to earn &amp; spend bonus points.</div>
+        <div class="sub">${esc(t("Phone"))}: <b>${esc(me.phone)}</b> &middot; E-mail: <b>${esc(me.email || "-")}</b></div>
+        <div class="sub" style="margin-top:6px">${esc(t("Show your phone number at the cashier to earn & spend bonus points."))}</div>
       </div>
       <div class="balance-card">
-        <div class="lbl">Available balance</div>
-        <div class="pts">${me.loyalty_points} pts</div>
-        <div class="usd">= $${usdBalance} discount value</div>
+        <div class="lbl">${esc(t("Available balance"))}</div>
+        <div class="pts">${esc(ptsLabel(me.loyalty_points))}</div>
+        <div class="usd">${esc(tf("= ${0} discount value", usdBalance))}</div>
       </div>
     </div>`;
 
-  try{ clientRows = await api("/api/client/points"); }catch(e){ clientRows = []; }
   const totalEarned = clientRows.filter(r=>r.points_change>0).reduce((s,r)=>s+r.points_change, 0);
   const totalSpent = clientRows.filter(r=>r.points_change<0).reduce((s,r)=>s+Math.abs(r.points_change), 0);
 
   $("clStats").innerHTML = `
     <div class="stat-card">
-      <div class="stat-lbl">Total earned</div>
-      <div class="stat-val">+${totalEarned} pts</div>
-      <div class="stat-sub">$${(totalEarned*ptVal).toFixed(2)} cashback</div>
+      <div class="stat-lbl">${esc(t("Total earned"))}</div>
+      <div class="stat-val">+${esc(ptsLabel(totalEarned))}</div>
+      <div class="stat-sub">${esc(tf("${0} cashback", (totalEarned*ptVal).toFixed(2)))}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-lbl">Total redeemed</div>
-      <div class="stat-val">${totalSpent} pts</div>
-      <div class="stat-sub">$${(totalSpent*ptVal).toFixed(2)} saved</div>
+      <div class="stat-lbl">${esc(t("Total redeemed"))}</div>
+      <div class="stat-val">${esc(ptsLabel(totalSpent))}</div>
+      <div class="stat-sub">${esc(tf("${0} saved", (totalSpent*ptVal).toFixed(2)))}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-lbl">Last activity</div>
+      <div class="stat-lbl">${esc(t("Last activity"))}</div>
       <div class="stat-val" style="font-size:16px">${esc(me.last_updated || "-")}</div>
-      <div class="stat-sub">Account verified via SMS</div>
+      <div class="stat-sub">${esc(t("Account verified via SMS"))}</div>
     </div>`;
 
-  renderClientHistory(clientRows);
+  filterClientHist(clientFilter, document.querySelector(`#clFilters .chip[onclick*="'${clientFilter}'"]`));
   const earnPct = Math.round(parseFloat(rInfo.points_rate || "0.03") * 100);
   const maxPct = Math.round(parseFloat(rInfo.max_redeem_share || "0.30") * 100);
-  $("clRulesBanner").innerHTML = `<b>Loyalty program rules:</b> Earn <b>${earnPct}% cashback</b> in points on money paid (1 point = $${ptVal.toFixed(2)}). You can pay up to <b>${maxPct}%</b> of any purchase using your bonus points (max ${rInfo.max_earn_per_purchase} points earned per receipt).`;
+  $("clRulesBanner").innerHTML = `<b>${esc(t("Loyalty program rules:"))}</b> ` +
+    tf("Earn <b>{0}% cashback</b> in points on money paid (1 point = ${1}). You can pay up to <b>{2}%</b> of any purchase using your bonus points (max {3} points earned per receipt).",
+       earnPct, ptVal.toFixed(2), maxPct, esc(rInfo.max_earn_per_purchase));
 }
 
 function smsBadge(id, r){
-  const extra = r.demo_code ? ` &middot; ${esc(t("Demo SMS code"))}: <b>${esc(r.demo_code)}</b>` : ` &middot; ${esc(t("Check your phone messages"))}`;
-  $(id).innerHTML = `<div class="sms-badge">${esc(t("SMS sent to"))} <b>${esc(r.phone)}</b>${extra}</div>`;
+  show(id, () => `${esc(t("SMS sent to"))} <b>${esc(r.phone)}</b> (${esc(t("valid 5 min"))})` +
+    (r.demo_code ? ` &middot; ${esc(t("Demo SMS code"))}: <b>${esc(r.demo_code)}</b>` : ` &middot; ${esc(t("Check your phone messages"))}`), false, "sms-badge");
 }
 async function forgotSms(){
   try{ smsBadge("fpSmsStatus", await api("/api/client/forgot/send-sms",{method:"POST",body:JSON.stringify({phone:$("fpPhone").value})})); $("fpCode").focus(); }
-  catch(e){ $("fpSmsStatus").innerHTML = `<div class="sms-badge err">${esc(e.message)}</div>`; }
+  catch(e){ show("fpSmsStatus", errText(e), true, "sms-badge"); }
 }
 async function forgotReset(){
-  if($("fpPw").value !== $("fpPw2").value) return show("fpMsg", esc(t("New passwords do not match")), true);
+  if($("fpPw").value !== $("fpPw2").value) return show("fpMsg", () => esc(t("New passwords do not match")), true);
   try{ start(await api("/api/client/forgot/reset",{method:"POST",body:JSON.stringify({phone:$("fpPhone").value, sms_code:$("fpCode").value.trim(), new_password:$("fpPw").value})})); }
-  catch(e){ show("fpMsg", esc(e.message), true); }
+  catch(e){ show("fpMsg", errText(e), true); }
 }
 async function changePhoneSms(){
   try{ smsBadge("chSmsStatus", await api("/api/client/phone/send-sms",{method:"POST",body:JSON.stringify({new_phone:$("chPhone").value})})); $("chCode").focus(); }
-  catch(e){ $("chSmsStatus").innerHTML = `<div class="sms-badge err">${esc(e.message)}</div>`; }
+  catch(e){ show("chSmsStatus", errText(e), true, "sms-badge"); }
 }
 async function changePhone(){
   try{ const r = await api("/api/client/phone",{method:"POST",body:JSON.stringify({new_phone:$("chPhone").value, sms_code:$("chCode").value.trim()})});
-    show("chMsg", `${esc(t("Phone number changed"))}: <b>${esc(r.phone)}</b>. ${esc(t("Log in with this number from now on."))}`);
+    show("chMsg", () => `${esc(t("Phone number changed"))}: <b>${esc(r.phone)}</b>. ${esc(t("Log in with this number from now on."))}`);
     $("chPhone").value = $("chCode").value = ""; $("chSmsStatus").innerHTML = ""; }
-  catch(e){ show("chMsg", esc(e.message), true); }
+  catch(e){ show("chMsg", errText(e), true); }
 }
 async function clientChangePw(){
-  if($("cnp").value !== $("cnp2").value) return show("clPwMsg","New passwords do not match",true);
+  if($("cnp").value !== $("cnp2").value) return show("clPwMsg", () => esc(t("New passwords do not match")),true);
   try{ await api("/api/client/password",{method:"POST",body:JSON.stringify({current_password:$("ccp").value,new_password:$("cnp").value})});
-    show("clPwMsg","Password changed"); $("ccp").value=$("cnp").value=$("cnp2").value=""; }
-  catch(e){ show("clPwMsg", esc(e.message), true); }
+    show("clPwMsg", () => esc(t("Password changed"))); $("ccp").value=$("cnp").value=$("cnp2").value=""; }
+  catch(e){ show("clPwMsg", errText(e), true); }
 }
+langReady = true;
 api("/api/me").then(start).catch(()=>{
-  try{ if(sessionStorage.getItem("expired")){ sessionStorage.removeItem("expired"); show("loginMsg","Session expired after 30 minutes without activity - please log in again",true); } }catch(e){}
+  try{ if(sessionStorage.getItem("expired")){ sessionStorage.removeItem("expired"); show("loginMsg", () => esc(t("Session expired after 30 minutes without activity - please log in again")),true); } }catch(e){}
 });
 </script></body></html>
