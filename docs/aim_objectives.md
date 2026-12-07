@@ -17,6 +17,6 @@ By the Week 15 defense, deliver a web CRM in which a cashier records a loyalty p
 | 4 | **Manager tools and data safety.** Reports, merge of duplicate customers, automatic backup (on start, every 24 h, before every merge) and restore. | A merge keeps all purchases and points of both cards; a backup can be restored | `tests/test_merge.py`, `tests/test_backup.py` |
 | 5 | **Three languages.** The whole interface, including server messages, works in English, Russian and Kazakh. | Switching the language translates every screen with no English text left (checked in the browser) | Manual check in the browser (switcher in the header) |
 
-All automated tests together: 198 tests in 12 files, plus a 50-request load test (`tests/test_load_50.py`).
+All automated tests together: 203 tests in 13 files, plus a 50-request load test (`tests/test_load_50.py`).
 
 Full acceptance criteria linked to tests: [acceptance_criteria.md](acceptance_criteria.md). Points rule: [points_rule.md](points_rule.md).

@@ -28,6 +28,19 @@ Open http://localhost:8000. The database `crm.db` is created from `seed/schema.s
 
 Optional settings: copy `.env.example` and set the variables in your terminal (shop code, SMS provider). By default SMS codes are **printed in the server terminal** (`console` provider), so no API key is needed.
 
+## Deploy online (Render, free)
+The repo has a `render.yaml` Blueprint, so Render sets everything up from GitHub:
+1. Sign in at render.com with GitHub. Click **New → Blueprint** and choose this repository.
+2. Render asks for `CRM_SHOP_CODE` (the code new staff must type to register). Type your own code and click **Apply**.
+3. Wait until the deploy is **Live**, then open the `https://crm-for-small-business-....onrender.com` address shown at the top.
+
+Settings in `render.yaml`: the app listens on `0.0.0.0` and Render's `PORT`, the login lock uses the visitor's IP (`X-Forwarded-For`), the login cookie is HTTPS-only,
+and SMS codes are **not shown on the page**: open the service's **Logs** tab and look for the line `[SMS -> +7 ...] CRM Loyalty verification code: 123456`.
+
+Free plan limits: the app sleeps after about 15 minutes without visitors (the first visit then takes up to a minute),
+and the database file is not kept: on every restart or redeploy it starts again from the demo data. Open the site a few minutes before the demo.
+The demo passwords below are public in this README, so do not put real customer data on the demo site.
+
 **Demo accounts (fictional, for local demo only):**
 - Employee: `aruzhan` / `cashier123`
 - Manager: `daniyar` / `manager123`
@@ -47,9 +60,10 @@ python tests/test_backup.py
 python tests/test_phone_and_password.py
 python tests/test_admin_crud.py
 python tests/test_global_search.py
+python tests/test_deploy.py
 python tests/test_load_50.py      # 50 requests at the same time
 ```
-198 tests in 12 files (plus the load test).
+203 tests in 13 files (plus the load test).
 
 ## Status of the 4 demo components
 | Component | Status | Where |
@@ -63,16 +77,17 @@ python tests/test_load_50.py      # 50 requests at the same time
 | Folder | Content |
 |---|---|
 | `src/` | Code: `app.py` (server), `index.html`, `style.css`, `backup_db.py`, `show_db.py` |
-| `tests/` | 12 automated test files + load test |
+| `tests/` | 13 automated test files + load test |
 | `seed/` | `schema.sql`, `data.sql` (demo data), `check.sql`, `merge_customers.sql`|
 | `docs/` | `aim_objectives.md`, `competitors_swot.md`, `acceptance_criteria.md`, `points_rule.md`, `diagrams/` (use-case: `use_case.svg` source rendered to `use_case.png`, plus `.mmd`; ER and architecture: `.mmd` + `.png`) |
 | `evidence/` | Saved test output |
+| `render.yaml` | Render Blueprint for the online deploy |
 | `AI_USAGE.md` | Which AI tools we used, what for, and what we checked |
 
 ## Backup and restore
 `python src/backup_db.py backup` | `list` | `restore` (asks for YES). Backups go to `backups/` (not in Git). The app also makes a backup automatically: on start, every 24 hours and before every merge (the newest 14 are kept). 
 
 ## Known problems / next steps
-- No HTTPS (needs a reverse proxy for real use); card terminal is simulated.
+- No HTTPS when run locally (the Render deploy has HTTPS); card terminal is simulated.
 - Real SMS providers are not tested by the team.
 - Sessions are kept in memory, so restarting the server logs everyone out.

@@ -25,6 +25,11 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")      # simple e-mail check 
 MAX_FAILED_LOGINS = 5                    # five failed attempts from one IP trigger a temporary lock
 LOCK_SECONDS = 15 * 60                   # how long the lock lasts
 SESSION_IDLE_SECONDS = 30 * 60           # a session with no request for 30 minutes expires (401)
+# ---------- hosting (local by default; on Render these come from render.yaml) ----------
+HOST = os.environ.get("CRM_HOST", "127.0.0.1")              # 0.0.0.0 on a hosting platform
+PORT = int(os.environ.get("PORT", "8000"))                 # the platform tells the app which port to use
+TRUST_PROXY = os.environ.get("CRM_TRUST_PROXY", "0") == "1"    # behind the platform's proxy: the visitor's IP is in X-Forwarded-For
+SECURE_COOKIE = os.environ.get("CRM_SECURE_COOKIE", "0") == "1"  # HTTPS site: the browser sends the login cookie only over HTTPS
 SHOP_CODE = os.environ.get("CRM_SHOP_CODE", "SHOP-2026")   # needed to register; set your own: CRM_SHOP_CODE=... python app.py
 MAX_FAILED_SHOP_CODES = 5                # five wrong shop codes from one IP lock the registration page for LOCK_SECONDS
 FAILED = {}                              # client IP -> {"count": wrong attempts in a row, "locked_until": time}  (key "shopcode:IP" = shop code guesses)
@@ -37,6 +42,7 @@ SMS_PROVIDER = os.environ.get("CRM_SMS_PROVIDER", "console").strip().lower()  # 
 MOBIZON_DOMAIN = os.environ.get("MOBIZON_DOMAIN", "api.mobizon.kz").strip()
 MOBIZON_API_KEY = os.environ.get("MOBIZON_API_KEY", "").strip()
 MOBIZON_SENDER = os.environ.get("MOBIZON_SENDER", "").strip()
+SHOW_SMS_CODE = os.environ.get("CRM_SHOW_SMS_CODE", "1") == "1"   # console provider: show the code on the page (local demo); 0 = only in the server log
 SMS_CODES = {}                           # normalized phone -> {"code", "expires_at", "sent_at", "attempts"}
 SMS_LOG = []                             # recent sent SMS records (for console/demo visibility & tests)
 SMS_LOCK = threading.Lock()
@@ -473,7 +479,7 @@ def _dispatch_sms(phone, text):
         return "smsc"
 
     # Default 'console' gateway (works offline without paid API keys; prints code to terminal)
-    print(f"[SMS -> {phone}] {text}")
+    print(f"[SMS -> {phone}] {text}", flush=True)              # flush: on a hosting platform the code appears in the logs at once
     return "console"
 
 def send_client_sms(data, client_ip="unknown"):
@@ -523,7 +529,7 @@ def _send_code(phone):
             del SMS_LOG[:-50]
 
     res = {"ok": True, "phone": phone, "expires_in": SMS_TTL_SECONDS, "provider": mode}
-    if mode == "console":
+    if mode == "console" and SHOW_SMS_CODE:                  # never on a public site: the code would be visible to anyone
         res["demo_code"] = code
     return res
 
@@ -1364,6 +1370,14 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, json.JSONDecodeError):
             raise ApiError(400, "Bad JSON")
 
+    def _ip(self):
+        """The visitor's IP for the login lock. Behind a proxy (CRM_TRUST_PROXY=1) every request comes from the proxy,
+        so the visitor's IP is taken from the first entry of X-Forwarded-For."""
+        if TRUST_PROXY:
+            first = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            if first: return first[:64]
+        return self.client_address[0]
+
     def _handle(self, method):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
@@ -1374,20 +1388,20 @@ class Handler(BaseHTTPRequestHandler):
                 with open(os.path.join(BASE, "style.css"), "rb") as f: css = f.read()
                 return self._send(200, css, ctype="text/css; charset=utf-8")
             if method == "POST" and u.path == "/api/login":
-                sid, s = login(self._body(), self.client_address[0])
+                sid, s = login(self._body(), self._ip())
                 return self._send(200, {"username": s["username"], "role": s["role"], "name": s["name"]},
-                                  {"Set-Cookie": f"sid={sid}; HttpOnly; SameSite=Strict; Path=/"})
+                                  {"Set-Cookie": session_cookie(sid)})
             if method == "POST" and u.path == "/api/register":
-                return self._send(201, register(self._body(), self.client_address[0]))
+                return self._send(201, register(self._body(), self._ip()))
             if method == "POST" and u.path == "/api/client/send-sms":
-                return self._send(200, send_client_sms(self._body(), self.client_address[0]))
+                return self._send(200, send_client_sms(self._body(), self._ip()))
             if method == "POST" and u.path == "/api/client/forgot/send-sms":
                 return self._send(200, client_forgot_sms(self._body()))
             if method == "POST" and u.path in ("/api/client/register", "/api/client/login", "/api/client/forgot/reset"):
                 sid, s = (client_register(self._body()) if u.path.endswith("register") else
-                          client_reset_password(self._body()) if u.path.endswith("reset") else client_login(self._body(), self.client_address[0]))
+                          client_reset_password(self._body()) if u.path.endswith("reset") else client_login(self._body(), self._ip()))
                 return self._send(201 if u.path.endswith("register") else 200, {"username": s["username"], "role": s["role"], "name": s["name"]},
-                                  {"Set-Cookie": f"sid={sid}; HttpOnly; SameSite=Strict; Path=/"})
+                                  {"Set-Cookie": session_cookie(sid)})
             user = self._user()
             if user["role"] == "Client":                  # a client sees only his own account: every staff route is closed
                 if (method, u.path) not in CLIENT_ROUTES: raise ApiError(403, "Clients can only open their own account")
@@ -1398,7 +1412,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (method, u.path) == ("POST", "/api/client/phone"): return self._send(200, client_change_phone(user, self._body()))
             if method == "POST" and u.path == "/api/logout":
                 for k in [k for k, v in SESSIONS.items() if v is user]: del SESSIONS[k]
-                return self._send(200, {"ok": True}, {"Set-Cookie": "sid=; Max-Age=0; Path=/"})
+                return self._send(200, {"ok": True}, {"Set-Cookie": session_cookie("", end=True)})
             if method == "GET" and u.path == "/api/me": return self._send(200, {k: v for k, v in user.items() if k != "last_seen"})
             if method == "POST" and u.path == "/api/password": return self._send(200, change_password(user, self._body()))
             if method == "POST" and u.path == "/api/users": return self._send(201, create_user(user, self._body()))
@@ -1438,17 +1452,21 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self): self._handle("PUT")
     def do_DELETE(self): self._handle("DELETE")
 
+def session_cookie(sid, end=False):
+    cookie = f"sid={sid}; HttpOnly; SameSite=Strict; Path=/" + ("; Max-Age=0" if end else "")
+    return cookie + ("; Secure" if SECURE_COOKIE else "")
+
 class ThreadedServer(ThreadingHTTPServer):
     request_queue_size = 128
 
-def make_server(port=8000):
+def make_server(port=8000, host=None):
     init_db()
-    return ThreadedServer(("127.0.0.1", port), Handler)
+    return ThreadedServer((host or HOST, port), Handler)
 
 if __name__ == "__main__":
-    srv = make_server()
+    srv = make_server(PORT)
     start_auto_backup()
-    print("CRM prototype running on http://localhost:8000  (Ctrl+C to stop)")
+    print(f"CRM prototype running on http://{'localhost' if HOST == '127.0.0.1' else HOST}:{PORT}  (Ctrl+C to stop)", flush=True)
     print(f"Shop code for registering new employees: {SHOP_CODE}  (change it: CRM_SHOP_CODE=yourcode python app.py)")
     print("Demo logins: aruzhan / cashier123 (Employee)   daniyar / manager123 (Manager)")
     print("Clients: sign up on the page (Client log in / sign up)")

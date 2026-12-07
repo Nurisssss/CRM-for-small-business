@@ -29,7 +29,7 @@ We compared 3 real products that a small shop in Kazakhstan could use instead of
 |---|---|
 | Simple cashier screen; purchase saved in ONE transaction (no half-saved data) | Prototype: SQLite, one server, no HTTPS by default |
 | Points log always matches the balance (checked by `seed/check.sql` and tests) | Sessions are kept in memory (a restart logs everyone out) |
-| 198 automated tests; security rules (IP lock, session timeout, password hashing, roles) | SMS tested only with the console provider; card terminal is simulated |
+| 203 automated tests; security rules (IP lock, session timeout, password hashing, roles) | SMS tested only with the console provider; card terminal is simulated |
 | Full EN / RU / KK interface, server messages included; admin panel with CRUD; one search box for customers, products and purchases | No mobile app |
 | No third-party packages needed; automatic backups | |
 
