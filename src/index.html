@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CRM for Small Business</title>
+<script>   /* the saved theme is set before the page is drawn, so a dark page never flashes white */
+  try{ const th = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); document.documentElement.dataset.theme = th === "dark" ? "dark" : "light"; }catch(e){}
+</script>
 <link rel="stylesheet" href="style.css">
 </head><body>
 <header class="site-header">
@@ -12,9 +15,14 @@
         <small>Loyalty program &amp; point-of-sale system</small>
       </div>
     </div>
+    <div class="header-tools">
+    <div class="theme-pick" role="group" aria-label="Theme">
+      <button type="button" class="theme-btn" data-theme-btn="light" data-title="Light theme" aria-pressed="false" onclick="setTheme('light')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></button><button type="button" class="theme-btn" data-theme-btn="dark" data-title="Dark theme" aria-pressed="false" onclick="setTheme('dark')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg></button>
+    </div>
     <div class="lang-pick" role="group" aria-label="Language">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></svg>
       <button type="button" class="lang-btn" data-lang="en" lang="en" title="English" aria-pressed="false" onclick="setLang('en')">EN</button><button type="button" class="lang-btn" data-lang="ru" lang="ru" title="Русский" aria-pressed="false" onclick="setLang('ru')">RU</button><button type="button" class="lang-btn" data-lang="kk" lang="kk" title="Қазақша" aria-pressed="false" onclick="setLang('kk')">KZ</button>
+    </div>
     </div>
   </div>
 </header>
@@ -947,6 +955,8 @@ const TR = {
 "of a bill can be paid with points": {"ru": "чека можно оплатить баллами", "kk": "чекті баллмен төлеуге болады"},
 "sign up and password reset with a code": {"ru": "регистрация и сброс пароля по коду", "kk": "код арқылы тіркелу және құпиясөзді қалпына келтіру"},
 "Manager tools": {"ru": "Инструменты менеджера", "kk": "Менеджер құралдары"},
+"Light theme": {"ru": "Светлая тема", "kk": "Ашық тақырып"},
+"Dark theme": {"ru": "Тёмная тема", "kk": "Қараңғы тақырып"},
 "Search everything": {"ru": "Поиск по всему", "kk": "Барлығы бойынша іздеу"},
 "Name, phone, product, receipt (TX1003) or date (2026-10-12)": {"ru": "Имя, телефон, товар, чек (TX1003) или дата (2026-10-12)", "kk": "Аты, телефон, тауар, чек (TX1003) немесе күні (2026-10-12)"},
 "Finds customers, products and purchases at the same time.": {"ru": "Ищет клиентов, товары и покупки одновременно.", "kk": "Клиенттерді, тауарларды және сатып алуларды бірден іздейді."},
@@ -1025,8 +1035,14 @@ function applyLang(){
     n.nodeValue = lead + t(core) + tail;
   }
   document.querySelectorAll("[placeholder]").forEach(el => { if(el.dataset.enPh === undefined) el.dataset.enPh = el.placeholder; el.placeholder = t(el.dataset.enPh); });
-  document.querySelectorAll("#ar option").forEach(o => { o.textContent = t(o.value); });   // role names; the value stays English for the server
+  document.querySelectorAll("#ar option").forEach(o => { o.textContent = t(o.value); });
+  document.querySelectorAll("[data-title]").forEach(el => { el.title = t(el.dataset.title); el.setAttribute("aria-label", t(el.dataset.title)); });   // icon buttons: tooltip in the chosen language   // role names; the value stays English for the server
   document.documentElement.lang = LANG;
+}
+function setTheme(th){          // Light / Dark buttons in the header; the choice is saved in this browser
+  th = th === "dark" ? "dark" : "light"; document.documentElement.dataset.theme = th;
+  try{ localStorage.setItem("theme", th); }catch(e){}
+  document.querySelectorAll(".theme-btn").forEach(b => { const on = b.dataset.themeBtn === th; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); });
 }
 function setLang(l){ LANG = ["en","ru","kk"].includes(l) ? l : "en"; try{ localStorage.setItem("lang", LANG); }catch(e){}
   document.querySelectorAll(".lang-btn").forEach(b => { const on = b.dataset.lang === LANG; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); });   // EN / RU / KZ buttons in the header
@@ -1045,6 +1061,7 @@ function redrawDynamic(){         // texts made by JavaScript are drawn again in
   drawProductAdmin();
 }
 (function(){ let l = "en"; try{ l = localStorage.getItem("lang") || "en"; }catch(e){} setLang(l); })();
+(function(){ const th = document.documentElement.dataset.theme; document.querySelectorAll(".theme-btn").forEach(b => { const on = b.dataset.themeBtn === th; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); }); })();
 
 // ---------- one search box: customers, products and purchases (GET /api/search) ----------
 
