@@ -20,6 +20,6 @@ services:
       - key: CRM_SMS_PROVIDER             # SMS codes are printed in Render's Logs page
         value: console
       - key: CRM_SHOW_SMS_CODE            # 0 = the code is NOT shown on the page (anyone could read it); only in the Logs page
-        value: "0"
+        value: "1"
       - key: CRM_SHOP_CODE                # code for new staff sign-up: Render asks you to type it when you apply the Blueprint
         sync: false
