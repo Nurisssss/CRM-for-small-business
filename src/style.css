@@ -83,19 +83,21 @@ p { margin: 0 0 10px; }
 .brand-text small { color: rgba(255, 255, 255, .72); font-size: 13px; }
 
 .lang-pick {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; gap: 2px;
   background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .22);
-  border-radius: 999px; padding: 2px 6px 2px 12px; cursor: pointer;
-  transition: background-color .15s;
+  border-radius: 999px; padding: 4px 4px 4px 11px;
 }
-.lang-pick:hover { background: rgba(255, 255, 255, .16); }
-.lang-pick svg { width: 17px; height: 17px; fill: none; stroke: var(--gold-2); stroke-width: 1.6; }
-.lang-pick select {
-  background: transparent; border: none; color: #fff; font-weight: 600;
-  padding: 7px 6px; margin: 0; width: auto; box-shadow: none; cursor: pointer;
+.lang-pick svg { width: 17px; height: 17px; margin-right: 5px; fill: none; stroke: var(--gold-2); stroke-width: 1.6; }
+/* EN / RU / KZ: one click switches the language; the chosen one is gold */
+.lang-pick button.lang-btn {
+  margin: 0; padding: 6px 11px; min-width: 40px; border-radius: 999px; border: none;
+  background: transparent; color: rgba(255, 255, 255, .78); font-size: 13px; font-weight: 700; letter-spacing: .06em;
+  box-shadow: none; transform: none; transition: background-color .15s, color .15s;
 }
-.lang-pick select:focus { box-shadow: none; }
-.lang-pick select option { color: var(--text); }
+.lang-pick button.lang-btn:hover { background: rgba(255, 255, 255, .14); color: #fff; box-shadow: none; transform: none; }
+.lang-pick button.lang-btn.active { background: var(--gold); color: var(--green); box-shadow: 0 2px 8px -3px rgba(0, 0, 0, .35); }
+.lang-pick button.lang-btn.active:hover { background: var(--gold-2); color: var(--green); }
+.lang-pick button.lang-btn:focus-visible { outline: 2px solid var(--gold-2); outline-offset: 2px; }
 
 /* ---------- page ---------- */
 .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 24px 72px; }

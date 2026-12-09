@@ -12,12 +12,10 @@
         <small>Loyalty program &amp; point-of-sale system</small>
       </div>
     </div>
-    <label class="lang-pick">
+    <div class="lang-pick" role="group" aria-label="Language">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></svg>
-      <select id="lang" onchange="setLang(this.value)" aria-label="Language">
-        <option value="en">English</option><option value="ru">Русский</option><option value="kk">Қазақша</option>
-      </select>
-    </label>
+      <button type="button" class="lang-btn" data-lang="en" lang="en" title="English" aria-pressed="false" onclick="setLang('en')">EN</button><button type="button" class="lang-btn" data-lang="ru" lang="ru" title="Русский" aria-pressed="false" onclick="setLang('ru')">RU</button><button type="button" class="lang-btn" data-lang="kk" lang="kk" title="Қазақша" aria-pressed="false" onclick="setLang('kk')">KZ</button>
+    </div>
   </div>
 </header>
 
@@ -1030,7 +1028,9 @@ function applyLang(){
   document.querySelectorAll("#ar option").forEach(o => { o.textContent = t(o.value); });   // role names; the value stays English for the server
   document.documentElement.lang = LANG;
 }
-function setLang(l){ LANG = ["en","ru","kk"].includes(l) ? l : "en"; try{ localStorage.setItem("lang", LANG); }catch(e){} if(langReady) redrawDynamic(); applyLang(); }
+function setLang(l){ LANG = ["en","ru","kk"].includes(l) ? l : "en"; try{ localStorage.setItem("lang", LANG); }catch(e){}
+  document.querySelectorAll(".lang-btn").forEach(b => { const on = b.dataset.lang === LANG; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); });   // EN / RU / KZ buttons in the header
+  if(langReady) redrawDynamic(); applyLang(); }
 function redrawDynamic(){         // texts made by JavaScript are drawn again in the new language
   redrawMessages();
   if(clientState && !$("clientApp").classList.contains("hidden")) return renderClient();
@@ -1044,7 +1044,7 @@ function redrawDynamic(){         // texts made by JavaScript are drawn again in
   if($("usrOut").innerHTML) drawUsers();
   drawProductAdmin();
 }
-(function(){ let l = "en"; try{ l = localStorage.getItem("lang") || "en"; }catch(e){} $("lang").value = ["en","ru","kk"].includes(l) ? l : "en"; setLang($("lang").value); })();
+(function(){ let l = "en"; try{ l = localStorage.getItem("lang") || "en"; }catch(e){} setLang(l); })();
 
 // ---------- one search box: customers, products and purchases (GET /api/search) ----------
 
